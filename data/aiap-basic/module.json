@@ -1,0 +1,72 @@
+{
+ "id": "aiap-basic",
+ "code": "MODULE 001",
+ "name": "iPAS AI 應用規劃師・初級",
+ "subjects": [
+  {
+   "id": "L11",
+   "n": "人工智慧基礎概論"
+  },
+  {
+   "id": "L12",
+   "n": "生成式 AI 應用與規劃"
+  }
+ ],
+ "topics": [
+  {
+   "id": "L111",
+   "s": "L11",
+   "n": "AI 概念與治理"
+  },
+  {
+   "id": "L112",
+   "s": "L11",
+   "n": "資料處理與分析"
+  },
+  {
+   "id": "L113",
+   "s": "L11",
+   "n": "機器學習"
+  },
+  {
+   "id": "L114",
+   "s": "L11",
+   "n": "鑑別式與生成式 AI"
+  },
+  {
+   "id": "L121",
+   "s": "L12",
+   "n": "No-code 與 Low-code"
+  },
+  {
+   "id": "L122",
+   "s": "L12",
+   "n": "生成式 AI 應用與工具"
+  },
+  {
+   "id": "L123",
+   "s": "L12",
+   "n": "導入評估與規劃"
+  }
+ ],
+ "exam": {
+  "count": 50,
+  "minutes": 75,
+  "pass": 70,
+  "floor": 60
+ },
+ "links": [
+  {
+   "n": "115 年度能力鑑定簡章（115.04 版）",
+   "u": "https://www.ipas.org.tw/api/proxy/uploads/certification/AIAP/115%E5%B9%B4%E5%BA%A6AI%E6%87%89%E7%94%A8%E8%A6%8F%E5%8A%83%E5%B8%AB%E8%83%BD%E5%8A%9B%E9%91%91%E5%AE%9A%E7%B0%A1%E7%AB%A0(%E5%88%9D%E3%80%81%E4%B8%AD%E7%B4%9A)_0410_20260410115646.pdf"
+  },
+  {
+   "n": "評鑑內容範圍參考（115 年 6 月版）",
+   "u": "https://www.ipas.org.tw/api/proxy/uploads/certification_attachment/8039a24c849c4fb4a6dd7f942576d4f8/AI%E6%87%89%E7%94%A8%E8%A6%8F%E5%8A%83%E5%B8%AB%E8%83%BD%E5%8A%9B%E9%91%91%E5%AE%9A_%E8%A9%95%E9%91%91%E5%85%A7%E5%AE%B9%E7%AF%84%E5%9C%8D%E5%8F%83%E8%80%83_11506_20260602161501.pdf"
+  },
+  {
+   "n": "官方學習指引、勘誤與歷次公告試題",
+   "u": "https://ipd.nat.gov.tw/ipas/certification/AIAP/learning-resources"
+  }
+ ]
+}
