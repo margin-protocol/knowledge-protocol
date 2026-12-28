@@ -26,6 +26,7 @@ async function connect(tries = 0) {
 /* ---------- 共用片段 ---------- */
 const meter = (v, max, cls = '') => `<i class="meter ${cls}"><b style="width:${Math.max(0, Math.min(100, v / max * 100))}%"></b></i>`;
 const TYPE = { mcq: '選擇題', hunt: '找出錯的那句', sort: '左右分類', order: '排順序' };
+const kind = it => it.sc ? '考場情境題' : TYPE[it.type];
 const HOW = { hunt: '下面有一句是錯的，把它抓出來。', order: '依照順序點選。', sort: '八個項目，一個一個丟到左邊或右邊。對六個以上就算答對。' };
 function drawHud() {
   const l = G.level(); hud.innerHTML = `<button class="brand" data-a="go:home">知識協定</button>
@@ -38,11 +39,15 @@ function temps(T, sub, lock = -1) {
 const PAST = () => new Set(D.papers.map(p => p.r)).size;
 const zero = t => `<p class="zero"><b>零</b><span>${t}</span></p>`;
 const howHtml = k => { const h = D.lessons[k].h; return h ? `<details class="howto"><summary>好奇它具體怎麼做？${h.toy ? '（可以動手玩）' : ''}</summary><h4>${esc(h.t)}</h4><ol class="how">${h.s.map((x, i) => `<li><b>${i + 1}</b><span>${esc(x)}</span></li>`).join('')}</ol>${h.toy ? `<div class="toy" data-toy="${h.toy}"></div>` : ''}<p class="dim">這段是給好奇的人看的，不用背。</p></details>` : ''; };
-const cardHtml = c => `<h3>${esc(c.n)}</h3><p class="en">${esc(c.en)}</p>${D.freq[c.id] ? `<p class="dim">最近 ${PAST()} 次官方考卷，一共考了 ${D.freq[c.id]} 題</p>` : ''}${pic(c.id)}<p class="plain">${esc(D.lessons[c.id].p)}</p><dl><dt>考卷上會這樣講</dt><dd>${esc(c.d)}</dd><dt>生活案例</dt><dd>${esc(c.x)}</dd><dt>容易搞混</dt><dd>${esc(c.w)}</dd></dl>${howHtml(c.id)}`;
+const termHtml = k => { const t = D.lessons[k].k; return t ? `<details class="howto"><summary>考卷還會出現這些詞</summary><dl>${t.map(([n, x]) => `<dt>${esc(n)}</dt><dd>${esc(x)}</dd>`).join('')}</dl></details>` : ''; };
+const cardHtml = c => `<h3>${esc(c.n)}</h3><p class="en">${esc(c.en)}</p>${D.freq[c.id] ? `<p class="dim">最近 ${PAST()} 次官方考卷，一共考了 ${D.freq[c.id]} 題</p>` : ''}${pic(c.id)}<p class="plain">${esc(D.lessons[c.id].p)}</p><dl><dt>考卷上會這樣講</dt><dd>${esc(c.d)}</dd><dt>生活案例</dt><dd>${esc(c.x)}</dd><dt>容易搞混</dt><dd>${esc(c.w)}</dd></dl>${termHtml(c.id)}${howHtml(c.id)}`;
 
+// 情境題把故事和「在問什麼」分開排
+const stem = it => { const m = it.sc && it.q.match(/^(.*。」?)([^。]+)$/); return m ? `<p class="scene">${esc(m[1])}</p><h2 class="q">${esc(m[2])}</h2>` : `<h2 class="q">${esc(it.q)}</h2>`; };
+const brief = it => it.q.length > 60 ? it.q.slice(0, 40) + '…' : it.q;
 // 題目本體；res 有值時顯示對錯
 function qBody(it, q, res, mid = '') {
-  if (it.type === 'mcq') return `<h2 class="q">${esc(it.q)}</h2>${mid}<ol class="opts">${q.ord.map((o, i) => { const off = q.off.includes(o), c = res ? (o === 0 ? 'right' : o === res.val ? 'wrong' : 'mute') : off ? 'off' : ''; return `<li><button class="${c}" data-a="ans:${o}" ${res || off ? 'disabled' : ''}><b>${ABC[i]}</b><span>${esc(it.a[o])}${q.lie === o ? '<em class="lie">它說是這個</em>' : ''}</span></button></li>`; }).join('')}</ol>`;
+  if (it.type === 'mcq') return `${stem(it)}${mid}<ol class="opts">${q.ord.map((o, i) => { const off = q.off.includes(o), c = res ? (o === 0 ? 'right' : o === res.val ? 'wrong' : 'mute') : off ? 'off' : ''; return `<li><button class="${c}" data-a="ans:${o}" ${res || off ? 'disabled' : ''}><b>${ABC[i]}</b><span>${esc(it.a[o])}${q.lie === o ? '<em class="lie">它說是這個</em>' : ''}</span></button></li>`; }).join('')}</ol>`;
   if (it.type === 'hunt') return `<h2 class="q">${HOW.hunt}</h2>${mid}<ol class="opts hunt">${it.s.map((s, i) => `<li><button class="${res ? (i === it.f ? 'right' : i === res.val ? 'wrong' : 'mute') : ''}" data-a="ans:${i}" ${res ? 'disabled' : ''}><b>${i + 1}</b><span>${esc(s)}</span></button></li>`).join('')}</ol>`;
   if (it.type === 'order') {
     if (res) return `<h2 class="q">${esc(it.q)}</h2><ol class="opts">${it.s.map((s, i) => `<li><button disabled class="${(res.seq || [])[i] === i ? 'right' : 'mute'}"><b>${i + 1}</b><span>${esc(s)}</span></button></li>`).join('')}</ol>`;
@@ -89,23 +94,24 @@ const VIEWS = {
       plan: () => { const S = G.S, n = G.nextCh(), todo = D.chapters.map((c, i) => [c, i]).filter(([, i]) => !S.ch[i]);
         const L = S.goal === 'quiz' ? ['挑範圍、難度和題數。' + (S.lv ? '' : '我先幫你選了基礎題。'), '答完馬上看為什麼。答錯會自動收進錯題本，隔幾天再考你一次。', '有看不懂的觀念，點「看知識卡」；結束後可以從頭學它。']
           : ['我會講一個生活情境，你憑直覺猜，猜錯沒關係。', '聽懂之後換你教我，再用學會的東西打一場小戰鬥。', '一章大約五個觀念。學完三章，會開放可以一直重玩的「下潛」。'];
-        return `<h2 class="step">${S.goal === 'quiz' ? '刷題這樣玩' : H.qs ? (todo.length ? `你已經會 ${H.qs.filter(q => q.ok).length} 章，還有 ${todo.length} 章要學` : '這 12 章你都答對了') : '學習這樣玩'}</h2><ol class="how">${L.map((x, i) => `<li><b>${i + 1}</b><span>${x}</span></li>`).join('')}</ol>${H.qs && todo.length ? `<p class="dim">建議順序：${todo.map(([c, i]) => `${i + 1}. ${c.n}`).join('、')}</p>` : ''}<p class="acts">${S.goal === 'quiz' ? btn('go:bank', '去挑題目', 'main') : n >= 0 ? btn('learn:' + n, `開始第 ${n + 1} 章：${D.chapters[n].n}`, 'main') : btn('go:dive', '去下潛', 'main')}${btn('go:home', '先看首頁', 'ghost')}</p>`; },
+        const base = todo.filter(([c]) => !c.adv), adv = todo.length - base.length;
+        return `<h2 class="step">${S.goal === 'quiz' ? '刷題這樣玩' : H.qs ? (base.length ? `你已經會 ${H.qs.length - base.length} 章，<br>還有 ${base.length} 章要學` : `前 ${H.qs.length} 章你都會了`) : '學習這樣玩'}</h2><ol class="how">${L.map((x, i) => `<li><b>${i + 1}</b><span>${x}</span></li>`).join('')}</ol>${H.qs && base.length ? `<p class="dim">建議順序：${base.map(([c, i]) => `${i + 1}. ${c.n}`).join('、')}${adv ? `，最後是「考場篇」${adv} 章` : ''}。</p>` : H.qs && adv ? `<p class="dim">接下來是「考場篇」${adv} 章，專門講官方考卷愛考、前面還沒教到的觀念。</p>` : ''}<p class="acts">${S.goal === 'quiz' ? btn('go:bank', '去挑題目', 'main') : n >= 0 ? btn('learn:' + n, `開始第 ${n + 1} 章：${D.chapters[n].n}`, 'main') : btn('go:dive', '去下潛', 'main')}${btn('go:home', '先看首頁', 'ghost')}</p>`; },
     })[H.st]();
   },
   bank() {
     fx.mount(null); const S = G.S, b = S.bank, n = G.bankItems().length, take = Math.min(b.n, n);
     const seg = (k, t, a) => `<div class="seg"><h3>${t}</h3><div role="radiogroup" aria-label="${t}">${a.map(([v, x]) => `<button role="radio" aria-checked="${b[k] === v}" data-a="bk:${k}:${v}">${x}</button>`).join('')}</div></div>`;
     app.innerHTML = `<section class="wrap page"><h1>刷題</h1><p class="lead">原創選擇題，答完馬上看解析。答錯會自動收進錯題本。</p>
-    ${seg('t', '範圍', [['all', '全部'], ...D.module.subjects.map((s, i) => [s.id, `科目${'一二'[i]}`]), ...D.topics.map(t => [t.id, t.n])])}${seg('d', '難度', [[0, '全部'], [1, '基礎'], [2, '進階']])}${seg('f', '題目', [['all', '全部'], ['new', '沒做過的'], ['wrong', '我的錯題']])}${seg('n', '題數', [[10, '10 題'], [20, '20 題'], [50, '50 題']])}
-    <p class="acts">${btn('bankgo', n ? `開始，${take} 題` : '這個範圍沒有題目', 'main', n ? '' : 'disabled')}</p><p class="dim">${n ? `符合條件的有 ${n} 題。` : '換一個範圍、難度或題目類型看看。'}想練正式考試的節奏，可以去<button class="link" data-a="go:exam">模擬鑑定</button>。</p></section>`;
+    ${seg('t', '範圍', [['all', '全部'], ...D.module.subjects.map((s, i) => [s.id, `科目${'一二'[i]}`]), ...D.topics.map(t => [t.id, t.n])])}${seg('d', '難度', [[0, '全部'], [1, '基礎'], [2, '進階'], [3, '考場情境']])}${seg('f', '題目', [['all', '全部'], ['new', '沒做過的'], ['wrong', '我的錯題']])}${seg('n', '題數', [[10, '10 題'], [20, '20 題'], [50, '50 題']])}
+    <p class="acts">${btn('bankgo', n ? `開始，${take} 題` : '這個範圍沒有題目', 'main', n ? '' : 'disabled')}</p><p class="dim">${n ? `符合條件的有 ${n} 題。` : '換一個範圍、難度或題目類型看看。'}${b.d === 3 ? '考場情境是照官方考卷的出題方式寫的長題，每一題都是一個工作現場。' : ''}想練正式考試的節奏，可以去<button class="link" data-a="go:exam">模擬鑑定</button>。</p></section>`;
   },
 
   /* ---------- 主線 ---------- */
   story() {
     fx.mount(null); const S = G.S;
     app.innerHTML = `<section class="wrap page"><h1>學習</h1><p class="lead">${S.lv ? '小測驗答對的章節已經標成完成，想複習還是可以點進去。' : ''}每章大約五個觀念。先猜，再聽懂，然後換你教零，最後用剛學會的東西打一場。沒教過的不會考你。</p>
-    <ul class="lines chs">${D.chapters.map((c, i) => { const o = G.chOpen(i), n = c.c.filter(G.learned).length; return `<li><button data-a="learn:${i}" ${o ? '' : 'disabled'}><b><em>${i + 1}</em>${c.n}</b><span>${c.c.map(k => D.byId[k].n).join('、')}</span><i>${S.ch[i] ? '已完成' : S.les?.ch === i ? '進行中' : o ? (n ? `學了 ${n} / ${c.c.length}` : '開始') : '未開放'}</i></button></li>`; }).join('')}</ul>
-    <p class="dim">${S.free ? '目前全部題目都已開放，包括還沒學過的。' : '已經有 AI 基礎的話，可以直接開放所有章節、下潛和題目。'}</p>${btn('free', S.free ? '改回只考我學過的' : '我有基礎，全部開放', 'ghost')}</section>`;
+    ${[0, 1].map(adv => { const li = D.chapters.map((c, i) => { if (!!c.adv !== !!adv) return ''; const o = G.chOpen(i), n = c.c.filter(G.learned).length; return `<li><button data-a="learn:${i}" ${o ? '' : 'disabled'}><b><em>${i + 1}</em>${c.n}</b><span>${c.c.map(k => D.byId[k].n).join('、')}</span><i>${S.ch[i] ? '已完成' : S.les?.ch === i ? '進行中' : o ? (n ? `學了 ${n} / ${c.c.length}` : '開始') : '未開放'}</i></button></li>`; }).join(''); return li && `${adv ? '<h2 class="sub">考場篇</h2><p class="adv">最近的官方考卷愛考，但前面還沒教到的觀念。學完上面的章節再來，會輕鬆很多。</p>' : ''}<ul class="lines chs">${li}</ul>`; }).join('')}
+    <p class="dim">${S.free ? '目前全部題目都已開放，包括還沒學過的。' : '已經有 AI 基礎的話，可以直接開放所有章節、下潛和題目。'}</p><p class="acts">${btn('free', S.free ? '改回只考我學過的' : '我有基礎，全部開放', 'ghost')}</p></section>`;
   },
   lesson() {
     if (!$('#panel')) app.innerHTML = `<section class="fight"><div class="stage"><canvas id="fx" aria-hidden="true"></canvas><div id="foe"></div><div id="pop"></div></div><div id="panel"></div></section>`;
@@ -116,7 +122,7 @@ const VIEWS = {
     $('#panel').innerHTML = ({
       open: () => `<p class="story">${esc(C.open)}</p>${btn('lnext', '開始', 'main')}`,
       ask: () => `<p class="story">${esc(T.s)}</p><p class="dim">憑直覺猜就好，猜錯不扣分。</p><ol class="opts">${L.ord.map((o, i) => `<li><button data-a="guess:${o}"><b>${ABC[i]}</b><span>${esc(T.a[o][0])}</span></button></li>`).join('')}</ol>`,
-      told: () => `<p class="picked">你說：${esc(T.a[L.pick][0])}</p><p class="story">${esc(T.a[L.pick][1])}</p><div class="reveal"><p class="dim">這件事有名字，叫做</p><h1>${esc(c.n)}</h1><p class="en">${esc(c.en)}</p></div>${pic(c.id)}<p class="plain">${esc(T.p)}</p>${T.m ? `<dl><dt>順便記住</dt><dd>${esc(T.m)}</dd></dl>` : ''}<details class="howto"><summary>同一件事，考卷上會這樣講</summary><p class="dim">考卷的句子比較硬，意思和上面一樣。看過、認得就好，不用背。</p><p>${esc(c.d)}</p></details>${howHtml(c.id)}<p class="acts">${btn('lnext', !C ? '學會了' : L.i + 1 < C.c.length ? '下一個' : '換我教零', 'main')}</p>`,
+      told: () => `<p class="picked">你說：${esc(T.a[L.pick][0])}</p><p class="story">${esc(T.a[L.pick][1])}</p><div class="reveal"><p class="dim">這件事有名字，叫做</p><h1>${esc(c.n)}</h1><p class="en">${esc(c.en)}</p></div>${pic(c.id)}<p class="plain">${esc(T.p)}</p>${T.m ? `<dl><dt>順便記住</dt><dd>${esc(T.m)}</dd></dl>` : ''}<div><details class="howto"><summary>同一件事，考卷上會這樣講</summary><p class="dim">考卷的句子比較硬，意思和上面一樣。看過、認得就好，不用背。</p><p>${esc(c.d)}</p></details>${termHtml(c.id)}${howHtml(c.id)}</div><p class="acts">${btn('lnext', !C ? '學會了' : L.i + 1 < C.c.length ? '下一個' : '換我教零', 'main')}</p>`,
       recall: () => `<h2 class="step">換你教零</h2><p class="story">零拿著一張紙條問你：「${esc(c.x)}」這是在說哪一個？</p><ol class="opts">${L.opts.map((o, i) => `<li><button data-a="teach:${o}"><b>${ABC[i]}</b><span>${esc(D.byId[o].n)}</span></button></li>`).join('')}</ol>`,
       recalled: () => `<div class="ver ${L.ok ? 'ok' : 'no'}"><b>${L.ok ? '零聽懂了' : `零歪著頭，好像不是「${esc(D.byId[L.pick].n)}」`}</b><p>${L.ok ? '' : `這是「${esc(c.n)}」。`}${esc(T.p)}</p></div>${pic(c.id)}${L.ok ? '' : '<p class="dim">等一下它會再問你一次。</p>'}<p class="acts">${btn('lnext', '繼續', 'main')}</p>`,
       ready: () => `<h2 class="step">${FOES[C.foe].n}出現了</h2><p class="story">${G.S.tut < 4 ? '你剛學會的東西，就是你的武器。它會出題，答對就打中它，把它的血扣完就贏了。不用記規則，我會在旁邊跟你說。' : '用剛學會的東西打敗它。'}</p>${G.S.tut < 4 ? '' : `<p class="tip">${FOES[C.foe].rule}</p>`}<p class="dim">這場只考教過的。</p><p class="acts">${btn('sfight:' + L.ch, '開始戰鬥', 'main')}</p>`,
@@ -153,8 +159,8 @@ const VIEWS = {
     app.innerHTML = `<section class="wrap page"><h1>錯題與急救</h1>
     <h2 class="sub">錯題複習</h2><p>${du.length ? `有 ${du.length} 題到了該複習的時間。答對後會隔 1、3、7 天再出現，全部通過就從錯題本畢業。` : all.length ? `今天沒有到期的錯題，還有 ${all.length} 題排在之後。` : '還沒有錯題。去下潛撞幾次牆吧，錯過的題之後答對，傷害會加倍。'}</p>
     ${du.length ? btn('due', `複習 ${Math.min(10, du.length)} 題`, 'main') : ''}
-    ${all.length ? `<details><summary>錯題清單（${all.length}）</summary><ul class="lines">${all.map(id => { const it = D.items[id]; return `<li><button data-a="card:${it.k}"><span>${esc(it.q || (it.type === 'sort' ? it.l + '，還是' + it.r + '？' : '抓幻覺：' + D.byId[it.k].n))}</span><i>錯 ${G.S.e[id].w} 次</i></button></li>`; }).join('')}</ul></details>` : ''}
-    <h2 class="sub">考前急救室</h2><p>十四組最常搞混的觀念，60 秒左右分類。</p>
+    ${all.length ? `<details><summary>錯題清單（${all.length}）</summary><ul class="lines">${all.map(id => { const it = D.items[id]; return `<li><button data-a="card:${it.k}"><span>${esc((it.q && brief(it)) || (it.type === 'sort' ? it.l + '，還是' + it.r + '？' : '抓幻覺：' + D.byId[it.k].n))}</span><i>錯 ${G.S.e[id].w} 次</i></button></li>`; }).join('')}</ul></details>` : ''}
+    <h2 class="sub">考前急救室</h2><p>${D.sorts.length} 組最常搞混的觀念，60 秒左右分類。</p>
     <ul class="lines">${D.sorts.map(s => `<li><button data-a="drill:${s.id}"><b>${esc(s.l)}<em>或</em>${esc(s.r)}</b><span>${esc(s.key)}</span></button></li>`).join('')}</ul></section>`;
   },
 
@@ -163,7 +169,7 @@ const VIEWS = {
     if (x) return examView(x); if (examDone) return examResult(examDone);
     app.innerHTML = `<section class="wrap page"><h1>模擬鑑定</h1><p class="lead">正式考試每科 ${ex.count} 題單選、${ex.minutes} 分鐘，${ex.pass} 分及格。同時報考兩科時，平均要達 ${ex.pass} 分，而且每科不低於 ${ex.floor} 分。</p>
     ${D.module.subjects.map((s, i) => `<div class="branch"><div class="bh"><h3>科目${'一二'[i]}　${s.n}</h3></div><p class="acts">${btn(`exam:${s.id}:1`, `正式場 ${ex.count} 題`, 'main')}${btn(`exam:${s.id}:0`, '快速場 20 題', 'ghost')}</p></div>`).join('')}
-    <p class="dim">原創題庫每科只有五十多題，正式場重考會遇到看過的題目，分數會偏高。想寫真正考過的題目，去<button class="link" data-a="go:paper">考古題</button>。</p>
+    <p class="dim">大約六成是考場情境題，各主題的比例照最近 ${PAST()} 次官方考卷，沒做過的題目會先出現。想寫真正考過的題目，去<button class="link" data-a="go:paper">考古題</button>。</p>
     ${G.S.exams.length ? `<h2 class="sub">紀錄</h2><ul class="lines flat">${[...G.S.exams].reverse().map(e => `<li><span>${esc(e.d)}　${topicSubj(e.s)}　${e.full ? '正式場' : '快速場'}</span><i>${e.score} 分</i></li>`).join('')}</ul>` : ''}</section>`;
   },
 
@@ -187,7 +193,7 @@ const VIEWS = {
     if (Z.phase === 'done') { app.innerHTML = `<section class="wrap page end"><p class="mp">${Z.title}</p><h1>${Z.daily ? `${Z.score} 分` : `答對 ${Z.ok} / ${Z.ids.length}`}</h1><p class="lead">${Z.daily ? dailySay() : Z.ok === Z.ids.length ? '全對。這幾個節點現在很亮。' : '答錯的已經收進錯題本，下潛時再遇到，答對傷害加倍。'}</p><p class="marks" aria-hidden="true">${Z.log.map(x => `<i class="${x ? 'y' : 'n'}"></i>`).join('')}</p>${Z.log.includes(false) ? `<h2 class="sub">這次答錯的觀念</h2><ul class="nodes">${[...new Set(Z.ids.filter((_, i) => !Z.log[i]).map(id => D.items[id].k))].map(k => `<li><button class="m${G.mastery(k)}" data-a="card:${k}"><i></i>${esc(D.byId[k].n)}</button></li>`).join('')}</ul>` : ''}<p class="acts">${btn('go:' + (Z.back === 'home' ? 'story' : Z.back), Z.back === 'home' ? '去學習' : '返回', 'main')}${btn('go:home', '回首頁', 'ghost')}</p></section>`; return; }
     const mid = `${Z.daily && Z.phase === 'ask' && !sortS ? temps(Z.T, i => [['＋5 分', '不扣分'], ['＋10 分', '扣 5 分'], ['＋20 分', '扣 20 分']][i]) : ''}`;
     app.innerHTML = `<section class="wrap page quiz"><div class="qh"><span class="mp">${Z.title}</span><span>${Z.i + 1} / ${Z.ids.length}${Z.daily ? `　${Z.score} 分` : ''}</span></div>${meter(Z.i, Z.ids.length)}
-    <p class="tag">${topic(it.t).n}・${TYPE[it.type]}</p>
+    ${it.sc && Z.phase === 'ask' && !Object.keys(G.S.q).some(id => D.items[id]?.sc) ? zero('這種長題是照官方考卷的樣子寫的。先看最後一句在問什麼，再回頭找線索，會快很多。') : ''}<p class="tag">${topic(it.t).n}・${kind(it)}</p>
     ${qBody(it, Z.q, Z.phase === 'result' ? Z.res : null, mid)}
     ${Z.phase === 'result' ? verdict(it, Z.res) + (Z.res.ok ? '' : pic(it.k)) + `<p class="acts">${btn('qnext', Z.i + 1 < Z.ids.length ? '下一題' : '看結果', 'main')}${btn('card:' + it.k, '看知識卡', 'ghost')}</p>` : ''}</section>`;
   },
@@ -199,7 +205,7 @@ const dailySay = () => Z.score >= 130 ? '又準又敢押，這就是校準良好
 /* ---------- 下潛各階段 ---------- */
 const PHASE = {
   hand(r) {
-    return `<h2 class="step">挑一題來答</h2>${G.S.dv >= 3 ? '' : zero('下潛可以自己挑題目。右邊的數字是答對時它會扣多少血，越難的題扣越多。上面的 Token 可以用來翻卡，或刪掉錯的選項。')}<ul class="hand">${r.hand.map((h, i) => { const it = D.items[h.id], hide = r.foe.rule === 'blackbox'; return `<li><button data-a="choose:${i}" class="${h.echo ? 'echo' : ''}"><small>${hide ? '不給看' : topic(it.t).n}</small><b>${hide ? '？？？' : TYPE[it.type]}</b><span>${h.echo ? '你之前錯過，傷害加倍' : hide ? '選了才知道' : '難度 ' + '●'.repeat(it.d) + '○'.repeat(3 - it.d)}</span><em><small>答對扣它</small>${hide ? '？' : G.preview(it, h.echo, r.T)}</em></button></li>`; }).join('')}</ul>`;
+    return `<h2 class="step">挑一題來答</h2>${G.S.dv >= 3 ? '' : zero('下潛可以自己挑題目。右邊的數字是答對時它會扣多少血，越難的題扣越多。上面的 Token 可以用來翻卡，或刪掉錯的選項。')}<ul class="hand">${r.hand.map((h, i) => { const it = D.items[h.id], hide = r.foe.rule === 'blackbox'; return `<li><button data-a="choose:${i}" class="${h.echo ? 'echo' : ''}"><small>${hide ? '不給看' : topic(it.t).n}</small><b>${hide ? '？？？' : it.sc ? '情境題' : TYPE[it.type]}</b><span>${h.echo ? '你之前錯過，傷害加倍' : hide ? '選了才知道' : '難度 ' + '●'.repeat(it.d) + '○'.repeat(3 - it.d)}</span><em><small>答對扣它</small>${hide ? '？' : G.preview(it, h.echo, r.T)}</em></button></li>`; }).join('')}</ul>`;
   },
   ask(r) {
     const it = D.items[r.q.id], q = r.q;
@@ -209,7 +215,7 @@ const PHASE = {
       : S.tut === 1 ? '這次多一件事：先跟我說你有多確定。「很確定」打得最痛，可是答錯也最傷。沒把握就選「不太確定」，答錯只受一點傷。'
       : S.tut === 2 ? (r.foe.rule === 'mirage' ? '小心，它開始插嘴了。它會指著一個選項說「就是這個」，大約一半是騙你的，所以要自己想。' : '看一下它旁邊的灰字，那是它的特殊招式。') + '忘記的話，按下面的「翻卡複習」，偷看不扣分。'
       : S.tut === 3 ? '連續答對，傷害會越來越高。答錯的題等一下會再出現，那時答對傷害加倍。好了，我不吵你了。' : '';
-    return `${say ? zero(say) : `<p class="tag">${TYPE[it.type]}${q.echo ? '・你之前錯過這題，答對傷害加倍' : ''}</p>`}
+    return `${say ? zero(say) : `<p class="tag">${kind(it)}${q.echo ? '・你之前錯過這題，答對傷害加倍' : ''}</p>`}
     ${q.retry ? '<p class="tip">集成學習生效，再選一次。</p>' : ''}${qBody(it, q, null, mid)}
     ${q.rag ? `<aside class="rag">${cardHtml(D.byId[it.k])}</aside>` : ''}
     ${sortS || S.tut < 2 ? '' : `<p class="acts tools">${q.rag ? '' : btn('rag', '翻卡複習' + cost(1), 'ghost', r.tok < G.ragCost() ? 'disabled' : '')}${it.type === 'mcq' && !q.pruned && r.story === undefined ? btn('prune', '刪掉兩個錯的（2 Token）', 'ghost', r.tok < 2 ? 'disabled' : '') : ''}</p>`}`;
@@ -243,7 +249,7 @@ const PHASE = {
 
 function storyOver(r) {
   const C = D.chapters[r.story], n = G.nextCh();
-  return r.won ? `<h1>第 ${r.story + 1} 章完成</h1><p class="story">${esc(C.close)}</p><ul class="stats"><li><b>${r.stats.ok}/${r.stats.n}</b>答對</li><li><b>${r.stats.best}</b>最多連對</li><li><b>${Object.keys(G.S.l).length}</b>已學觀念</li><li><b>+${G.S.xp - r.xp0}</b>經驗</li></ul>${r.story + 1 === G.DIVE_AT ? '<p class="tip">下潛開放了。裡面只會考你學過的。</p>' : ''}<ul class="nodes">${C.c.map(k => `<li><button class="m${G.mastery(k)}" data-a="card:${k}"><i></i>${esc(D.byId[k].n)}</button></li>`).join('')}</ul><p class="acts">${n >= 0 ? btn('learn:' + n, `第 ${n + 1} 章：${D.chapters[n].n}`, 'main') : btn('go:dive', '去下潛', 'main')}${btn('go:home', '回首頁', 'ghost')}</p>`
+  return r.won ? `<h1>第 ${r.story + 1} 章完成</h1><p class="story">${esc(C.close)}</p><ul class="stats"><li><b>${r.stats.ok}/${r.stats.n}</b>答對</li><li><b>${r.stats.best}</b>最多連對</li><li><b>${Object.keys(G.S.l).length}</b>已學觀念</li><li><b>+${G.S.xp - r.xp0}</b>經驗</li></ul>${r.story + 1 === G.DIVE_AT ? '<p class="tip">下潛開放了。裡面只會考你學過的。</p>' : ''}${n >= 0 && D.chapters[n].adv && !C.adv ? '<p class="tip">基礎都學完了。接下來是「考場篇」，專門講官方考卷愛考、前面還沒教到的觀念。從現在開始，下潛和每日研究也會出現考場情境題。</p>' : ''}<ul class="nodes">${C.c.map(k => `<li><button class="m${G.mastery(k)}" data-a="card:${k}"><i></i>${esc(D.byId[k].n)}</button></li>`).join('')}</ul><p class="acts">${n >= 0 ? btn('learn:' + n, `第 ${n + 1} 章：${D.chapters[n].n}`, 'main') : btn('go:paper', '去寫考古題', 'main')}${btn('go:home', '回首頁', 'ghost')}</p>`
     : `<h1>差一點</h1><p class="story">零把你拉回走廊：「沒關係，我們再看一次。」</p>${r.stats.wrong.length ? `<p>剛剛卡住的是這幾個，點開看一下再上：</p><ul class="nodes">${[...new Set(r.stats.wrong.map(id => D.items[id].k))].map(k => `<li><button class="m${G.mastery(k)}" data-a="card:${k}"><i></i>${esc(D.byId[k].n)}</button></li>`).join('')}</ul>` : ''}<p class="acts">${btn('sfight:' + r.story, '再打一次', 'main')}${btn('go:story', '回學習', 'ghost')}</p>`;
 }
 
@@ -252,24 +258,24 @@ const left = x => Math.max(0, x.end - Date.now()), mmss = ms => `${Math.floor(ms
 function examView(x) {
   const q = x.qs[x.i], it = D.items[q.id], done = x.qs.filter(y => y.a >= 0).length;
   app.innerHTML = `<section class="wrap page quiz"><div class="qh"><span class="mp">${topicSubj(x.s)}</span><b id="clock">${mmss(left(x))}</b></div>${meter(done, x.qs.length)}<p class="tag">第 ${x.i + 1} 題，已作答 ${done} / ${x.qs.length}</p>
-  <h2 class="q">${esc(it.q)}</h2><ol class="opts">${q.ord.map((o, i) => `<li><button class="${q.a === o ? 'on' : ''}" aria-pressed="${q.a === o}" data-a="xa:${o}"><b>${ABC[i]}</b><span>${esc(it.a[o])}</span></button></li>`).join('')}</ol>
+  ${stem(it)}<ol class="opts">${q.ord.map((o, i) => `<li><button class="${q.a === o ? 'on' : ''}" aria-pressed="${q.a === o}" data-a="xa:${o}"><b>${ABC[i]}</b><span>${esc(it.a[o])}</span></button></li>`).join('')}</ol>
   <p class="acts">${btn('xgo:' + (x.i - 1), '上一題', 'ghost', x.i ? '' : 'disabled')}${btn('xgo:' + (x.i + 1), '下一題', 'main', x.i < x.qs.length - 1 ? '' : 'disabled')}${btn('xflag', q.flag ? '取消標記' : '標記這題', 'ghost')}</p>
-  <div class="grid">${x.qs.map((y, i) => `<button data-a="xgo:${i}" aria-label="第 ${i + 1} 題" class="${y.a >= 0 ? 'on' : ''} ${y.flag ? 'flag' : ''} ${i === x.i ? 'cur' : ''}">${i + 1}</button>`).join('')}</div>
+  <details class="howto"><summary>跳到別題</summary><p class="dim">有底線的是寫過的，紅色的是你標記的。</p><div class="grid">${x.qs.map((y, i) => `<button data-a="xgo:${i}" aria-label="第 ${i + 1} 題" class="${y.a >= 0 ? 'on' : ''} ${y.flag ? 'flag' : ''} ${i === x.i ? 'cur' : ''}">${i + 1}</button>`).join('')}</div></details>
   <p class="acts">${btn('xend', armed === 'xend' ? (done < x.qs.length ? `還有 ${x.qs.length - done} 題沒寫，確定交卷` : '確定交卷') : '交卷', 'ghost')}</p></section>`;
 }
 function examResult(x) {
   const ex = D.module.exam, by = D.topics.filter(t => t.s === x.s).map(t => { const q = x.qs.filter(y => D.items[y.id].t === t.id); return { n: t.n, a: q.filter(y => y.a === 0).length, b: q.length }; }).filter(t => t.b), bad = x.qs.filter(y => y.a !== 0);
   app.innerHTML = `<section class="wrap page end"><p class="mp">${topicSubj(x.s)}</p><h1>${x.score} 分</h1><p class="lead">${x.score >= ex.pass ? '通過。這個分數達到單科及格線。' : x.score >= ex.floor ? '還差一點。兩科同時報考時，要靠另一科拉高平均。' : '還沒到門檻。先看下面哪個主題失分最多。'}</p><ul class="bars">${by.map(t => `<li><span>${t.n}</span>${meter(t.a, t.b)}<b>${t.a}/${t.b}</b></li>`).join('')}</ul>
-  ${bad.length ? `<h2 class="sub">答錯的 ${bad.length} 題</h2>${bad.map(y => { const it = D.items[y.id]; return `<details class="fix"><summary>${esc(it.q)}</summary><p>${y.a >= 0 ? `你選了「${esc(it.a[y.a])}」。` : '沒有作答。'}正解是「${esc(it.a[0])}」。</p><p>${esc(it.e)}</p></details>`; }).join('')}` : ''}<p class="acts">${btn('xback', '返回', 'main')}</p></section>`;
+  ${bad.length ? `<h2 class="sub">答錯的 ${bad.length} 題</h2>${bad.map(y => { const it = D.items[y.id]; return `<details class="fix"><summary>${esc(brief(it))}</summary>${brief(it) === it.q ? '' : `<p>${esc(it.q)}</p>`}<p>${y.a >= 0 ? `你選了「${esc(it.a[y.a])}」。` : '沒有作答。'}正解是「${esc(it.a[0])}」。</p><p>${esc(it.e)}</p>${btn('card:' + it.k, `看知識卡：${esc(D.byId[it.k].n)}`, 'quiet')}</details>`; }).join('')}` : ''}<p class="acts">${btn('xback', '返回', 'main')}</p></section>`;
 }
 
 /* ---------- 考古題：題目在官方網站，這裡收答案 ---------- */
 const subj = s => `科目${'一二'[D.module.subjects.findIndex(x => x.id === s)]}`, md = d => `${+d.slice(5, 7)} 月 ${+d.slice(8)} 日`;
 const pdf = (p, cls = 'ghost') => `<a class="${cls}" href="${esc(p.u)}" target="_blank" rel="noopener">打開官方考卷</a>`;
 const filled = a => [...a].filter(c => c !== '-').length, pclock = x => left(x) ? mmss(left(x)) : '時間到';
-// 錯最多的五個觀念輪流各出一題，最多十題
+// 錯最多的五個觀念輪流出題，先短題再情境題，最多十題
 function weakIds(id) {
-  const a = G.paperReport(id).weak.slice(0, 5).map(([k]) => G.conceptItems(k)), ids = [];
+  const a = G.paperReport(id).weak.slice(0, 5).map(([k]) => { const b = G.conceptItems(k), i = b.findIndex(x => D.items[x].sc); return i > 1 ? [b[0], b[i], ...b.slice(1).filter(x => x !== b[i])] : b; }), ids = [];
   for (let i = 0; a.some(b => b[i]); i++) a.forEach(b => { if (b[i] && !ids.includes(b[i])) ids.push(b[i]); });
   return ids.slice(0, 10);
 }
@@ -351,7 +357,7 @@ const ACT = {
   bk(k, v) { G.S.bank[k] = k === 'd' || k === 'n' ? +v : v; fx.sfx.tap(); save(); const y = scrollY; render(); scrollTo(0, y); $(`[data-a="bk:${k}:${v}"]`)?.focus({ preventScroll: true }); },
   bankgo() { quiz('刷題', G.shuffle(G.bankItems()).slice(0, G.S.bank.n).map(x => x.id), 'bank'); },
   learn(i) { i = +i; if (!G.chOpen(i)) return; if (G.S.les && !G.S.les.one && G.S.les.ch === i) return go('lesson'); if (G.S.run?.story !== undefined && G.S.run.phase !== 'over') return go('run'); G.startChapter(i); save(); go('lesson'); }, lesson() { go('lesson'); },
-  one(id) { ret = view === 'paper' ? 'paper' : 'map'; dlg.close(); G.startLesson(id); save(); go('lesson'); },
+  one(id) { ret = ['paper', 'exam'].includes(view) ? view : 'map'; dlg.close(); G.startLesson(id); save(); go('lesson'); },
   guess(i) { G.lessonGuess(+i); +i ? fx.sfx.tap() : fx.sfx.ok(2); fx.hit(+i ? .5 : 1); save(); render(); top(); },
   teach(id) { G.lessonRecall(id); G.S.les.ok ? fx.sfx.ok(4) : fx.sfx.bad(); fx.hit(.8); save(); render(); top(); },
   lnext() { G.lessonNext(); fx.sfx.tap(); save(); G.S.les ? (render(), top()) : go(ret); },
@@ -368,7 +374,7 @@ const ACT = {
   next() { G.proceed(); const r = G.S.run; if (r.phase === 'over') r.won ? fx.sfx.win() : fx.sfx.lose(); save(); render(); top(); },
   take(m) { G.take(m); fx.sfx.tap(); save(); render(); top(); }, enter(i) { G.enter(+i); fx.sfx.tap(); save(); render(); top(); },
   rest(k) { G.rest(k); save(); render(); top(); }, ev(i) { G.eventPick(+i); save(); render(); top(); }, onward() { G.nextFloor(); save(); render(); top(); },
-  card(id) { const it = D.byId[id]; dlg.innerHTML = `${cardHtml(it)}<p class="acts">${view === 'map' || view === 'review' || view === 'paper' || (view === 'quiz' && Z.phase === 'done') ? (G.learned(id) ? btn('cp:' + id, '練這個觀念', 'main') + btn('one:' + id, '重新聽一次', 'ghost') : btn('one:' + id, '從頭學這個', 'main')) : ''}${btn('close', '關閉', 'ghost')}</p>`; dlg.showModal(); },
+  card(id) { const it = D.byId[id]; dlg.innerHTML = `${cardHtml(it)}<p class="acts">${view === 'map' || view === 'review' || view === 'paper' || view === 'exam' || (view === 'quiz' && Z.phase === 'done') ? (G.learned(id) ? btn('cp:' + id, '練這個觀念', 'main') + btn('one:' + id, '重新聽一次', 'ghost') : btn('one:' + id, '從頭學這個', 'main')) : ''}${btn('close', '關閉', 'ghost')}</p>`; dlg.showModal(); },
   close() { dlg.close(); }, cp(id) { dlg.close(); quiz(D.byId[id].n, G.conceptItems(id), view); },
   prac(t) { quiz(topic(t).n, G.topicItems(t), view); }, due() { quiz('錯題複習', G.shuffle(G.due()).slice(0, 10), 'review'); }, drill(id) { quiz('考前急救室', [id], 'review'); },
   qnext() { if (Z.i + 1 < Z.ids.length) { Z.i++; ask(); } else { Z.phase = 'done'; if (Z.daily) G.S.daily = { d: G.dayKey(), score: Z.score }; fx.sfx.win(); save(); } render(); scrollTo(0, 0); },

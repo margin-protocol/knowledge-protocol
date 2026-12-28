@@ -1,12 +1,14 @@
 // 遊戲規則與存檔。這個檔案不碰畫面，換一套 data/ 就能換一張證照。
-export const D = { concepts: [], byId: {}, topics: [], items: {}, pool: [], sorts: [], module: null, chapters: [], lessons: {}, papers: [], soon: {}, tips: {}, freq: {} };
+export const D = { concepts: [], byId: {}, topics: [], items: {}, pool: [], sorts: [], module: null, chapters: [], lessons: {}, papers: [], tips: {}, freq: {}, share: {}, adv: new Set() };
 
 export function initData(module, concepts, questions, drills, les, past) {
-  D.papers = past.papers; D.soon = past.soon; D.tips = past.tips; D.checked = past.checked;
-  D.papers.forEach(p => p.k.forEach(x => { const k = x.split('|')[0]; D.freq[k] = (D.freq[k] || 0) + 1; })); // 每個觀念在歷次考卷出現幾題
+  D.papers = past.papers; D.tips = past.tips; D.checked = past.checked;
   D.chapters = les.chapters; D.lessons = les.lessons;
+  D.chapters.filter(c => c.adv).forEach(c => c.c.forEach(k => D.adv.add(k))); // 考場篇的觀念
   D.module = module; D.topics = module.topics; D.concepts = concepts;
   concepts.forEach(c => D.byId[c.id] = c);
+  const up = (o, k) => o[k] = (o[k] || 0) + 1;
+  D.papers.forEach(p => p.k.forEach(x => { const c = D.byId[x.split('|')[0]]; if (c) { up(D.freq, c.id); up(D.share, c.t); } })); // 每個觀念、每個主題在歷次考卷出現幾題
   const add = (type, x, d) => { D.items[x.id] = { ...x, type, d: x.d || d, t: x.t || D.byId[x.k].t }; };
   questions.forEach(x => add('mcq', x, 1));
   drills.hunt.forEach(x => add('hunt', x, 2));
@@ -101,7 +103,7 @@ export function adopt(o) {
   if (s.les && !(D.byId[s.les.id] && (s.les.one || D.chapters[s.les.ch]))) s.les = null;
   s.goal = ['learn', 'quiz'].includes(s.goal) ? s.goal : ''; s.lv = clamp(s.lv, 0, 2);
   s.q = Object.fromEntries(Object.entries(s.q || {}).filter(([k]) => D.items[k]).map(([k, v]) => [k, v ? 1 : 0]));
-  const bk = s.bank || {}; s.bank = { t: ['all', ...D.module.subjects.map(x => x.id), ...D.topics.map(x => x.id)].includes(bk.t) ? bk.t : 'all', d: clamp(num(bk.d), 0, 2), n: [10, 20, 50].includes(bk.n) ? bk.n : 10, f: ['all', 'new', 'wrong'].includes(bk.f) ? bk.f : 'all' };
+  const bk = s.bank || {}; s.bank = { t: ['all', ...D.module.subjects.map(x => x.id), ...D.topics.map(x => x.id)].includes(bk.t) ? bk.t : 'all', d: clamp(num(bk.d), 0, 3), n: [10, 20, 50].includes(bk.n) ? bk.n : 10, f: ['all', 'new', 'wrong'].includes(bk.f) ? bk.f : 'all' };
   s.pp = Object.fromEntries(Object.entries(s.pp || {}).filter(([k]) => paper(k)).map(([k, v]) => {
     const n = paper(k).key.length, a = y => { y = String(y || '').replace(/[^A-D-]/g, ''); return y.length === n ? y : ''; };
     return [k, { a: a(v.a), end: num(v.end), i: clamp(num(v.i), 0, n - 1), last: a(v.last), score: num(v.score), best: num(v.best), n: num(v.n), d: String(v.d || '').slice(0, 10), over: !!v.over }];
@@ -116,7 +118,10 @@ export function resetSave() { S = fresh(); }
 
 /* ---------- 主線：先學會，才會被考 ---------- */
 export const learned = id => !!S.l[id];
-export const canAsk = it => S.free || (learned(it.k) && learned(it.k2 || it.k));
+export const basicsDone = () => D.chapters.every((c, i) => c.adv || S.ch[i]);
+const known = it => S.free || (learned(it.k) && learned(it.k2 || it.k));
+// 情境長題要等基礎章節都學完，才會出現在下潛和每日研究
+export const canAsk = it => known(it) && (!it.sc || S.free || basicsDone());
 export const askable = () => D.pool.filter(canAsk);
 export const chDone = () => Object.keys(S.ch).length;
 export const nextCh = () => D.chapters.findIndex((_, i) => !S.ch[i]);
@@ -150,7 +155,8 @@ export const need = l => 80 + l * 30;
 export function level(xp = S.xp) { let l = 1; while (xp >= need(l)) { xp -= need(l); l++; } return { l, xp, need: need(l) }; }
 export const rank = l => l >= 30 ? '知識收容官' : l >= 20 ? '首席研究員' : l >= 12 ? '資深研究員' : l >= 5 ? '研究員' : '見習研究員';
 export const mastery = id => S.c[id]?.m || 0;
-export const topicMastery = t => { const cs = D.concepts.filter(c => c.t === t); return cs.reduce((a, c) => a + mastery(c.id), 0) / (cs.length * 3); };
+// 考場篇的觀念算加分，學新的不會讓掌握度變低
+export const topicMastery = t => { const cs = D.concepts.filter(c => c.t === t); return Math.min(1, cs.reduce((a, c) => a + mastery(c.id), 0) / (cs.filter(c => !D.adv.has(c.id)).length * 3)); };
 export const PERK_AT = .4;
 export const perk = t => topicMastery(t) >= PERK_AT;
 export const due = () => Object.entries(S.e).filter(([, v]) => v.due <= dayKey()).map(([k]) => k);
@@ -159,7 +165,7 @@ export const streakNow = () => S.last === dayKey() || S.last === addDays(-1) ? S
 export const ACH = {
   first: ['初次接觸', '完成第一題'], halluc: ['幻覺獵人', '精通「AI 幻覺」'], alchemy: ['資料鍊金師', '資料處理主題掌握八成'],
   fix50: ['錯誤即養分', '訂正 50 道錯題'], week: ['不間斷研究', '連續學習 7 天'], exam90: ['鑑定征服者', '完整模擬考雙科都達 90 分'],
-  story: ['你現在是老師了', '學完主線全部章節'], paper: ['真槍實彈', '寫完一份官方考卷'], paper70: ['站上及格線', '官方考卷拿到 70 分'],
+  story: ['你現在是老師了', '學完所有基礎章節'], adv: ['准考證到手', '學完考場篇'], paper: ['真槍實彈', '寫完一份官方考卷'], paper70: ['站上及格線', '官方考卷拿到 70 分'],
   boss: ['收容完成', '第一次走到底並擊敗首領'], deep3: ['深海壓力', '通過深度 3'], flawless: ['零損失函數', '一場戰鬥毫髮無傷'],
   clutch: ['局部最小值', '以 5 點以下的生命擊敗首領'], hot5: ['過熱運轉', '選「很確定」連續答對 5 題'], codex: ['全域最佳解', '點亮全部知識節點'],
   night: ['深夜研究員', '凌晨三點還在刷題', 1], noconv: ['模型尚未收斂', '連錯五題', 1], over3: ['過度擬合', '同一題錯三次', 1],
@@ -168,16 +174,17 @@ export const news = [];
 function award(id) { if (!S.ach[id]) { S.ach[id] = dayKey(); news.push(id); } }
 
 /* ---------- 程度小測驗與刷題 ---------- */
-// 每章抽一題；「有點認識」考基礎，「有基礎」考進階
+// 基礎章節每章抽一題；「有點認識」考基礎，「有基礎」考進階
 export function placement(lv) {
-  return D.chapters.map((c, ch) => { const a = D.pool.filter(x => x.type === 'mcq' && c.c.includes(x.k)), b = a.filter(x => lv > 1 ? x.d >= 2 : x.d <= 2); return { ch, id: pick(b.length ? b : a).id, ord: shuffle([0, 1, 2, 3]) }; });
+  return D.chapters.flatMap((c, ch) => { if (c.adv) return []; const a = D.pool.filter(x => x.type === 'mcq' && !x.sc && c.c.includes(x.k)), b = a.filter(x => lv > 1 ? x.d >= 2 : x.d <= 2); return { ch, id: pick(b.length ? b : a).id, ord: shuffle([0, 1, 2, 3]) }; });
 }
 export function applyPlacement(qs) {
   qs.filter(q => q.ok).forEach(q => { S.ch[q.ch] = 1; D.chapters[q.ch].c.forEach(k => { S.l[k] = 1; const c = S.c[k] || (S.c[k] = { m: 0, r: 0, w: 0 }); c.m = Math.max(1, c.m); }); });
   S.les = null;
 }
+const LEVEL = [() => true, x => x.d === 1, x => x.d > 1 && !x.sc, x => x.sc]; // 全部、基礎、進階、考場情境
 export function bankItems(b = S.bank) {
-  return D.pool.filter(x => x.type === 'mcq' && (b.t === 'all' || x.t === b.t || D.topics.find(t => t.id === x.t).s === b.t) && (!b.d || (b.d === 1 ? x.d === 1 : x.d >= 2)) && (b.f === 'all' || (b.f === 'new' ? S.q[x.id] === undefined : S.e[x.id])));
+  return D.pool.filter(x => x.type === 'mcq' && (b.t === 'all' || x.t === b.t || D.topics.find(t => t.id === x.t).s === b.t) && LEVEL[b.d](x) && (b.f === 'all' || (b.f === 'new' ? S.q[x.id] === undefined : S.e[x.id])));
 }
 
 function touchDay() {
@@ -334,7 +341,7 @@ export function proceed() {
   const r = S.run, f = r.foe;
   if (r.hp <= 0) { r.phase = 'over'; r.won = false; return; }
   if (f.hp > 0) return deal();
-  if (r.story !== undefined) { S.foes[f.id] = (S.foes[f.id] || 0) + 1; if (!S.ch[r.story]) S.xp += 40; S.ch[r.story] = 1; r.phase = 'over'; r.won = true; if (!f.hurt) award('flawless'); if (chDone() === D.chapters.length) award('story'); return; }
+  if (r.story !== undefined) { S.foes[f.id] = (S.foes[f.id] || 0) + 1; if (!S.ch[r.story]) S.xp += 40; S.ch[r.story] = 1; r.phase = 'over'; r.won = true; if (!f.hurt) award('flawless'); if (basicsDone()) award('story'); if (chDone() === D.chapters.length) award('adv'); return; }
   S.foes[f.id] = (S.foes[f.id] || 0) + 1; S.xp += [15, 30, 80][f.tier]; r.tok++;
   if (!f.hurt) award('flawless');
   if (f.tier === 2) {
@@ -393,12 +400,16 @@ export function dailyItems() {
   return [...out, ...take(src.filter(x => x.type === 'mcq' && !out.includes(x)), 10 - out.length)].map(x => x.id);
 }
 export const topicItems = t => { const a = askable().filter(x => x.t === t); return shuffle(a).sort((x, y) => mastery(x.k) - mastery(y.k)).slice(0, 8).map(x => x.id); };
-export const conceptItems = k => { const a = D.pool.filter(x => x.k === k || x.k2 === k), b = a.filter(canAsk); return shuffle(b.length ? b : a.filter(x => x.k === k)).map(x => x.id); };
+// 短題先，情境題放最後
+export const conceptItems = k => { const a = D.pool.filter(x => x.k === k || x.k2 === k), b = a.filter(known); return shuffle(b.length ? b : a.filter(x => x.k === k)).sort((x, y) => (x.sc || 0) - (y.sc || 0)).map(x => x.id); };
 
+// 各主題的題數照歷次官方考卷的比例，約六成是情境題，沒做過的優先
 export function newExam(s, full) {
-  const pool = shuffle(D.pool.filter(x => x.type === 'mcq' && D.topics.find(t => t.id === x.t).s === s));
-  const n = full ? D.module.exam.count : 20, min = full ? D.module.exam.minutes : 30;
-  S.exam = { s, full, end: Date.now() + min * 6e4, i: 0, qs: pool.slice(0, n).map(x => ({ id: x.id, ord: shuffle([0, 1, 2, 3]), a: -1, flag: false })) };
+  const n = full ? D.module.exam.count : 20, min = full ? D.module.exam.minutes : 30, ts = D.topics.filter(t => t.s === s), all = ts.reduce((a, t) => a + (D.share[t.id] || 0), 0);
+  const draw = f => shuffle(D.pool.filter(x => x.type === 'mcq' && f(x))).sort((x, y) => (S.q[x.id] !== undefined) - (S.q[y.id] !== undefined));
+  const qs = ts.flatMap(t => { const m = Math.round(n * (all ? D.share[t.id] / all : 1 / ts.length)), long = draw(x => x.t === t.id && x.sc).slice(0, Math.round(m * .6)); return [...long, ...draw(x => x.t === t.id && !x.sc).slice(0, m - long.length)]; });
+  const rest = draw(x => ts.some(t => t.id === x.t) && !qs.includes(x)); // 四捨五入差的一兩題從這裡補
+  S.exam = { s, full, end: Date.now() + min * 6e4, i: 0, qs: shuffle([...qs, ...rest].slice(0, n)).map(x => ({ id: x.id, ord: shuffle([0, 1, 2, 3]), a: -1, flag: false })) };
 }
 export function gradeExam() {
   const x = S.exam, ok = x.qs.filter(q => q.a === 0).length, score = Math.round(ok / x.qs.length * 100);
@@ -410,7 +421,7 @@ export function gradeExam() {
 
 /* ---------- 官方考古題：題目留在官方網站，這裡只收答案 ---------- */
 export const paper = id => D.papers.find(p => p.id === id);
-export const aim = (p, i) => { const [k, t] = p.k[i].split('|'); return { k: D.byId[k] ? k : '', n: t || D.byId[k]?.n || D.soon[k], tip: D.tips[t] }; };
+export const aim = (p, i) => { const [k, t] = p.k[i].split('|'); return { k, n: t || D.byId[k].n, tip: D.tips[t] }; };
 const hits = (p, i, a) => a === p.key[i] || a === p.alt?.[i + 1]?.[0];
 export function openPaper(id, timed) {
   const n = paper(id).key.length, x = S.pp[id] || (S.pp[id] = { last: '', score: 0, best: 0, n: 0, d: '', over: false });
