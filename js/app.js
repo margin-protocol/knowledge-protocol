@@ -8,7 +8,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const pct = x => Math.round(x * 100), KEY = 'kp.v1', ABC = 'ABCD';
 const btn = (act, label, cls = '', extra = '') => `<button class="${cls}" data-a="${act}" ${extra}>${label}</button>`;
 const topic = id => D.topics.find(t => t.id === id);
-let view = 'home', Z = null, sortS = null, orderS = [], examDone = null, tick = 0, cloud = null, armed = '', H = null;
+let view = 'home', Z = null, sortS = null, orderS = [], examDone = null, tick = 0, cloud = null, armed = '', H = null, pv = { id: '', st: 'list' }, ret = 'map';
 
 /* ---------- 存檔：瀏覽器本機，線上版另外同步到自己的私人空間 ---------- */
 function save() { G.S.ts = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(G.S)); } catch { } if (cloud) { clearTimeout(cloud.t); cloud.t = setTimeout(push, 2500); } }
@@ -35,9 +35,10 @@ function drawHud() {
 function temps(T, sub, lock = -1) {
   return `<div class="bet"><p>先選你有多確定，再點答案</p><div class="temps" role="radiogroup" aria-label="你有多確定">${TEMPS.map((t, i) => `<button role="radio" aria-checked="${i === T}" data-a="temp:${i}" class="t${i}" ${i === lock ? 'disabled' : ''}><b>${t.say}</b>${i === lock ? '<span>被封鎖了</span>' : `<span>答對${sub(i)[0]}</span><span>答錯${sub(i)[1]}</span>`}</button>`).join('')}</div></div>`;
 }
+const PAST = () => new Set(D.papers.map(p => p.r)).size;
 const zero = t => `<p class="zero"><b>零</b><span>${t}</span></p>`;
 const howHtml = k => { const h = D.lessons[k].h; return h ? `<details class="howto"><summary>好奇它具體怎麼做？${h.toy ? '（可以動手玩）' : ''}</summary><h4>${esc(h.t)}</h4><ol class="how">${h.s.map((x, i) => `<li><b>${i + 1}</b><span>${esc(x)}</span></li>`).join('')}</ol>${h.toy ? `<div class="toy" data-toy="${h.toy}"></div>` : ''}<p class="dim">這段是給好奇的人看的，不用背。</p></details>` : ''; };
-const cardHtml = c => `<h3>${esc(c.n)}</h3><p class="en">${esc(c.en)}</p>${pic(c.id)}<p class="plain">${esc(D.lessons[c.id].p)}</p><dl><dt>考卷上會這樣講</dt><dd>${esc(c.d)}</dd><dt>生活案例</dt><dd>${esc(c.x)}</dd><dt>容易搞混</dt><dd>${esc(c.w)}</dd></dl>${howHtml(c.id)}`;
+const cardHtml = c => `<h3>${esc(c.n)}</h3><p class="en">${esc(c.en)}</p>${D.freq[c.id] ? `<p class="dim">最近 ${PAST()} 次官方考卷，一共考了 ${D.freq[c.id]} 題</p>` : ''}${pic(c.id)}<p class="plain">${esc(D.lessons[c.id].p)}</p><dl><dt>考卷上會這樣講</dt><dd>${esc(c.d)}</dd><dt>生活案例</dt><dd>${esc(c.x)}</dd><dt>容易搞混</dt><dd>${esc(c.w)}</dd></dl>${howHtml(c.id)}`;
 
 // 題目本體；res 有值時顯示對錯
 function qBody(it, q, res, mid = '') {
@@ -70,8 +71,9 @@ const VIEWS = {
         ['review', '錯題與急救', du ? '有題目到了該複習的時間' : '分辨最容易搞混的觀念', du ? `${du} 題待複習` : ''],
         ['map', '知識圖譜', '點亮節點，解鎖永久能力', `學了 ${lit} / ${D.concepts.length}`],
         ['exam', '模擬鑑定', '照正式考試的題數與時間', S.exams.length ? `最近 ${S.exams.at(-1).score} 分` : ''],
+        ['paper', '考古題', '官方考卷配答案卡，自動算分', (a => a ? `最近 ${a.score} 分` : '')(Object.values(S.pp).filter(x => x.n).sort((a, b) => a.d < b.d ? 1 : -1)[0])],
         ['file', '研究檔案', '弱點分析、把握校準、成就', acc && `正確率 ${acc}`]]).map(([v, n, d, x]) => `<button class="row" data-a="go:${v}"><b>${n}</b><span>${d}</span><i>${x}</i></button>`).join('')}
-    </section><footer class="wrap">MARGIN PROTOCOL 獨立學習作品。題目皆為原創練習題，非官方試題，與 iPAS 主辦單位無關。</footer>`;
+    </section><footer class="wrap">MARGIN PROTOCOL 獨立學習作品。練習題皆為原創，考古題只提供官方考卷的連結。與 iPAS 主辦單位無關。</footer>`;
     fx.set('zero', 1);
   },
 
@@ -161,9 +163,11 @@ const VIEWS = {
     if (x) return examView(x); if (examDone) return examResult(examDone);
     app.innerHTML = `<section class="wrap page"><h1>模擬鑑定</h1><p class="lead">正式考試每科 ${ex.count} 題單選、${ex.minutes} 分鐘，${ex.pass} 分及格。同時報考兩科時，平均要達 ${ex.pass} 分，而且每科不低於 ${ex.floor} 分。</p>
     ${D.module.subjects.map((s, i) => `<div class="branch"><div class="bh"><h3>科目${'一二'[i]}　${s.n}</h3></div><p class="acts">${btn(`exam:${s.id}:1`, `正式場 ${ex.count} 題`, 'main')}${btn(`exam:${s.id}:0`, '快速場 20 題', 'ghost')}</p></div>`).join('')}
-    <p class="dim">原創題庫每科只有五十多題，正式場重考會遇到看過的題目，分數會偏高。最後衝刺請搭配官方公告試題。</p>
+    <p class="dim">原創題庫每科只有五十多題，正式場重考會遇到看過的題目，分數會偏高。想寫真正考過的題目，去<button class="link" data-a="go:paper">考古題</button>。</p>
     ${G.S.exams.length ? `<h2 class="sub">紀錄</h2><ul class="lines flat">${[...G.S.exams].reverse().map(e => `<li><span>${esc(e.d)}　${topicSubj(e.s)}　${e.full ? '正式場' : '快速場'}</span><i>${e.score} 分</i></li>`).join('')}</ul>` : ''}</section>`;
   },
+
+  paper() { fx.mount(null); const p = G.paper(pv.id), x = p && G.S.pp[p.id]; if (!p || (pv.st === 'sheet' && !x?.a) || (pv.st === 'done' && !x?.last)) pv.st = p ? 'intro' : 'list'; app.innerHTML = PAPER[pv.st](p, x); },
 
   file() {
     fx.mount(null); const S = G.S, ts = [...D.topics].map(t => { const h = S.hist.filter(x => x[0] === t.id); return { ...t, n0: h.length, a: h.length ? h.reduce((a, x) => a + x[1], 0) / h.length : null, m: G.topicMastery(t.id) }; }), weak = ts.filter(t => t.n0 >= 3).sort((a, b) => a.a - b.a)[0];
@@ -174,7 +178,7 @@ const VIEWS = {
     <h2 class="sub">把握校準</h2><p>${over ? '你說「很確定」的時候，其實常常會錯。考試時這種題最值得回頭檢查。' : '你的把握準不準？理想狀況是越確定，正確率越高。'}</p><ul class="bars">${TEMPS.map((t, i) => `<li><span>${t.say}</span>${meter(cal[i] || 0, 100)}<b>${cal[i] === null ? '未使用' : cal[i] + '%'}</b></li>`).join('')}</ul>
     <h2 class="sub">成就</h2><ul class="ach">${Object.entries(ACH).map(([k, [n, d, h]]) => `<li class="${S.ach[k] ? 'got' : ''}"><b>${h && !S.ach[k] ? '？？？' : n}</b><span>${h && !S.ach[k] ? '隱藏成就' : d}</span></li>`).join('')}</ul>
     <h2 class="sub">收容紀錄</h2><ul class="lines flat">${Object.entries(FOES).map(([k, f]) => `<li><span>${S.foes[k] ? `<b>${f.n}</b>　取材自「${D.byId[f.k].n}」` : '未知異常體'}</span><i>${S.foes[k] ? `收容 ${+S.foes[k]} 次` : ''}</i></li>`).join('')}</ul>
-    <h2 class="sub">官方資料</h2><p>試題版權屬主辦單位，這裡只放原始連結。</p><ul class="lines">${D.module.links.map(l => `<li><a href="${l.u}" target="_blank" rel="noopener">${l.n}</a></li>`).join('')}</ul>
+    <h2 class="sub">官方資料</h2><p>考試規定和範圍以官方公告為準。</p><ul class="lines">${D.module.links.map(l => `<li><a href="${l.u}" target="_blank" rel="noopener">${l.n}</a></li>`).join('')}</ul>
     <h2 class="sub">備份進度</h2><p>玩到哪裡會自動存在這個瀏覽器。換手機、換瀏覽器，或改從主畫面圖示開啟時，把進度碼複製過去貼上。</p><label for="code" class="sr">進度碼</label><textarea id="code" rows="3" placeholder="在這裡貼上進度碼"></textarea><p class="acts">${btn('export', '產生並複製進度碼', 'ghost')}${btn('import', '讀取進度碼', 'ghost')}</p></section>`;
   },
 
@@ -259,9 +263,52 @@ function examResult(x) {
   ${bad.length ? `<h2 class="sub">答錯的 ${bad.length} 題</h2>${bad.map(y => { const it = D.items[y.id]; return `<details class="fix"><summary>${esc(it.q)}</summary><p>${y.a >= 0 ? `你選了「${esc(it.a[y.a])}」。` : '沒有作答。'}正解是「${esc(it.a[0])}」。</p><p>${esc(it.e)}</p></details>`; }).join('')}` : ''}<p class="acts">${btn('xback', '返回', 'main')}</p></section>`;
 }
 
+/* ---------- 考古題：題目在官方網站，這裡收答案 ---------- */
+const subj = s => `科目${'一二'[D.module.subjects.findIndex(x => x.id === s)]}`, md = d => `${+d.slice(5, 7)} 月 ${+d.slice(8)} 日`;
+const pdf = (p, cls = 'ghost') => `<a class="${cls}" href="${esc(p.u)}" target="_blank" rel="noopener">打開官方考卷</a>`;
+const filled = a => [...a].filter(c => c !== '-').length, pclock = x => left(x) ? mmss(left(x)) : '時間到';
+// 錯最多的五個觀念輪流各出一題，最多十題
+function weakIds(id) {
+  const a = G.paperReport(id).weak.slice(0, 5).map(([k]) => G.conceptItems(k)), ids = [];
+  for (let i = 0; a.some(b => b[i]); i++) a.forEach(b => { if (b[i] && !ids.includes(b[i])) ids.push(b[i]); });
+  return ids.slice(0, 10);
+}
+const PAPER = {
+  list() {
+    const S = G.S, say = x => x?.a ? `寫到 ${filled(x.a)} / ${x.a.length}` : x?.n ? `上次 ${x.score} 分` : '還沒寫';
+    return `<section class="wrap page"><h1>考古題</h1><p class="lead">考卷在 iPAS 官方網站上。你看著考卷作答，把答案填在這裡，遊戲幫你計時、算分，再告訴你先補哪些觀念。</p>
+    <p class="dim">不知道從哪份開始，就先寫最新的。題目一次比一次長，越新的越像下次會考的。</p>
+    ${[...new Set(D.papers.map(p => p.r))].map(r => { const ps = D.papers.filter(p => p.r === r); return `<h2 class="sub round">${r}<small>${md(ps[0].d)}</small></h2><ul class="lines">${ps.map(p => `<li><button data-a="popen:${p.id}"><b>${subj(p.s)}</b><span>${topicSubj(p.s)}</span><i>${say(S.pp[p.id])}</i></button></li>`).join('')}</ul>`; }).join('')}
+    <p class="dim">答案以官方考卷上印的為準，${md(D.checked)}核對。考卷打不開時，到<a href="${esc(D.module.links.at(-1).u)}" target="_blank" rel="noopener">官方學習資源頁</a>找同一次的公告試題。</p></section>`;
+  },
+  intro(p, x) {
+    const ex = D.module.exam, on = x?.a;
+    return `<section class="wrap page end"><p class="mp">${p.r}</p><h1>${subj(p.s)}</h1><p class="lead">${topicSubj(p.s)}，${p.key.length} 題。正式考試 ${ex.minutes} 分鐘，${ex.pass} 分及格。</p>
+    <ol class="how"><li><b>1</b><span>打開官方考卷，題目會開在新的分頁。</span></li><li><b>2</b><span>先把考卷放大、往左推，讓最左邊那一欄跑到畫面外。官方把答案印在題號左邊，不推開會先看到。</span></li><li><b>3</b><span>回來這裡填答案。中途離開沒關係，會記住你寫到哪。</span></li></ol>${pic('paper')}
+    <p class="acts">${pdf(p)}</p><p class="acts">${on ? btn('pgo', `接著寫，已經填 ${filled(on)} 題`, 'main') + btn('pstart:1', armed === 'pstart' ? '再按一次，清掉重寫' : '重新開始', 'ghost') : btn('pstart:1', `開始填答，計時 ${ex.minutes} 分鐘`, 'main') + btn('pstart:0', '不計時，慢慢寫', 'ghost')}</p>
+    <p class="acts">${x?.last ? btn('plast', `看上次的結果，${x.score} 分`, 'quiet') : ''}${btn('plist', '回考卷列表', 'quiet')}</p></section>`;
+  },
+  sheet(p, x) {
+    const n = x.a.length, done = filled(x.a), pg = Math.floor(x.i / 10), pages = Math.ceil(n / 10), end = pg === pages - 1;
+    return `<section class="wrap page quiz sheet"><div class="qh"><span class="mp">${p.r}　${subj(p.s)}</span>${x.end ? `<b id="clock">${pclock(x)}</b>` : ''}</div>${meter(done, n)}<p class="tag">已經填 ${done} / ${n} 題，不會的可以先空著</p>
+    <ol class="ans">${Array.from({ length: Math.min(10, n - pg * 10) }, (_, j) => pg * 10 + j).map(i => `<li class="${i === x.i ? 'cur' : ''}"><b>${i + 1}</b><div role="radiogroup" aria-label="第 ${i + 1} 題">${[...ABC].map(c => `<button role="radio" aria-checked="${x.a[i] === c}" data-a="pa:${i}:${c}">${c}</button>`).join('')}</div></li>`).join('')}</ol>
+    <nav class="pages" aria-label="題號">${Array.from({ length: pages }, (_, j) => `<button data-a="ppg:${j}" ${j === pg ? 'aria-current="page"' : ''}>${j * 10 + 1} 到 ${Math.min(n, j * 10 + 10)}</button>`).join('')}</nav>
+    <p class="acts">${end ? '' : btn('ppg:' + (pg + 1), '下一頁', 'main')}${btn('pend', armed === 'pend' ? (done < n ? `還有 ${n - done} 題沒填，確定交卷` : '確定交卷') : '交卷', end ? 'main' : 'ghost')}${pdf(p)}${btn('plist', '先放著，下次再寫', 'quiet')}</p></section>`;
+  },
+  done(p, x) {
+    const ex = D.module.exam, r = G.paperReport(p.id), n = x.last.length, top = r.weak.slice(0, 5), fix = weakIds(p.id).length;
+    const lead = x.score >= ex.pass ? '過了，這份官方考卷你拿到及格分數。' : x.score >= ex.floor ? '只差一點就及格。先補下面這幾個觀念，分數上來得最快。' : '還沒到及格線。沒關係，寫考古題就是為了找出不會的地方，從下面第一個觀念開始補。';
+    return `<section class="wrap page end"><p class="mp">${p.r}　${subj(p.s)}</p><h1>${x.score} 分</h1><p class="lead">${lead}${x.over ? `這次超過了 ${ex.minutes} 分鐘，正式考試要再快一點。` : ''}</p>
+    <ul class="stats"><li><b>${n - r.wrong.length}</b>答對</li><li><b>${r.wrong.length - r.blank}</b>答錯</li><li><b>${r.blank}</b>沒填</li><li><b>${x.best}</b>最高分</li></ul>
+    ${top.length ? `<h2 class="sub">先補這幾個觀念</h2><ul class="lines">${top.map(([k, a]) => `<li><button data-a="card:${k}"><b>${esc(D.byId[k].n)}</b><span>錯在第 ${a.join('、')} 題</span><i>看知識卡</i></button></li>`).join('')}</ul><p class="acts">${btn('pfix', `用 ${fix} 題練這些觀念`, 'main')}</p>` : ''}
+    ${r.wrong.length ? `<h2 class="sub">沒拿到分的 ${r.wrong.length} 題</h2><p>打開官方考卷，照題號回去看題目。</p><p class="acts">${pdf(p)}</p><ul class="lines miss">${r.wrong.map(q => { const s = `<b>${q.i + 1}</b><span>考的是「${esc(q.n)}」${q.tip ? `。${esc(q.tip)}` : ''}${p.alt?.[q.i + 1] ? `<br>${esc(p.alt[q.i + 1][1])}` : ''}</span><i>${q.a === '-' ? '沒填' : `你選 ${q.a}`}，答案 ${q.key}</i>`; return `<li>${q.k ? `<button data-a="card:${q.k}">${s}</button>` : `<p>${s}</p>`}</li>`; }).join('')}</ul>` : ''}
+    <p class="acts">${btn('plist', '回考卷列表', 'ghost')}${btn('popen:' + p.id, '這份再寫一次', 'ghost')}</p></section>`;
+  },
+};
+
 /* ---------- 流程 ---------- */
 function render() { if (!VIEWS[view]) view = 'home'; if (view === 'home' && !G.S.goal) { view = 'hello'; H = H || { st: 'lv' }; } if (view === 'hello' && !H) H = { st: 'lv' }; if (view === 'run' && !G.S.run) view = 'home'; if (view === 'quiz' && !Z) view = 'home'; if (view === 'lesson' && !G.S.les) view = 'home'; document.body.dataset.v = view; drawHud(); VIEWS[view](); const c = $('#fx'); if (c) fx.mount(c); toasts(); }
-function go(v) { if (v !== 'run' && G.S.run?.story !== undefined && G.S.run.phase === 'over') { G.leaveStory(); save(); } view = v; armed = ''; stopSort(); if (cloud?.later && v === 'home') { if (cloud.later.xp > G.S.xp) G.adopt(cloud.later); cloud.later = null; } if (!['run', 'quiz', 'lesson', 'hello'].includes(v)) try { history.replaceState(null, '', v === 'home' ? '#home' : '#' + v); } catch { } render(); scrollTo(0, 0); }
+function go(v) { if (v !== 'run' && G.S.run?.story !== undefined && G.S.run.phase === 'over') { G.leaveStory(); save(); } if (v === 'paper' && ['home', 'exam'].includes(view) && pv.st !== 'sheet') pv = { id: '', st: 'list' }; view = v; armed = ''; stopSort(); if (cloud?.later && v === 'home') { if (cloud.later.xp > G.S.xp) G.adopt(cloud.later); cloud.later = null; } if (!['run', 'quiz', 'lesson', 'hello'].includes(v)) try { history.replaceState(null, '', v === 'home' ? '#home' : '#' + v); } catch { } render(); scrollTo(0, 0); }
 function top() { const p = $('#panel'); if (p && innerWidth < 900) { const y = $('.stage').getBoundingClientRect().top + scrollY - hud.offsetHeight; if (scrollY > y) scrollTo({ top: Math.max(0, y) }); } else scrollTo({ top: 0 }); }
 let tq = false;
 function toasts() { if (tq || !G.news.length || view === 'hello' || (view === 'run' && G.S.tut < 5 && G.S.run?.phase !== 'over')) return; tq = true; const k = G.news.shift(), t = $('#toast'); t.innerHTML = `<small>成就解鎖</small><b>${ACH[k][0]}</b><span>${ACH[k][1]}</span>`; t.className = 'show'; setTimeout(() => { t.className = ''; setTimeout(() => { tq = false; toasts(); }, 400); }, 2800); }
@@ -304,10 +351,10 @@ const ACT = {
   bk(k, v) { G.S.bank[k] = k === 'd' || k === 'n' ? +v : v; fx.sfx.tap(); save(); const y = scrollY; render(); scrollTo(0, y); $(`[data-a="bk:${k}:${v}"]`)?.focus({ preventScroll: true }); },
   bankgo() { quiz('刷題', G.shuffle(G.bankItems()).slice(0, G.S.bank.n).map(x => x.id), 'bank'); },
   learn(i) { i = +i; if (!G.chOpen(i)) return; if (G.S.les && !G.S.les.one && G.S.les.ch === i) return go('lesson'); if (G.S.run?.story !== undefined && G.S.run.phase !== 'over') return go('run'); G.startChapter(i); save(); go('lesson'); }, lesson() { go('lesson'); },
-  one(id) { dlg.close(); G.startLesson(id); save(); go('lesson'); },
+  one(id) { ret = view === 'paper' ? 'paper' : 'map'; dlg.close(); G.startLesson(id); save(); go('lesson'); },
   guess(i) { G.lessonGuess(+i); +i ? fx.sfx.tap() : fx.sfx.ok(2); fx.hit(+i ? .5 : 1); save(); render(); top(); },
   teach(id) { G.lessonRecall(id); G.S.les.ok ? fx.sfx.ok(4) : fx.sfx.bad(); fx.hit(.8); save(); render(); top(); },
-  lnext() { G.lessonNext(); fx.sfx.tap(); save(); G.S.les ? (render(), top()) : go('map'); },
+  lnext() { G.lessonNext(); fx.sfx.tap(); save(); G.S.les ? (render(), top()) : go(ret); },
   sfight(i) { stopSort(); G.storyFight(+i); save(); go('run'); },
   free() { G.S.free = !G.S.free; save(); render(); },
   dive(d) { if (!G.diveOpen()) return go('story'); G.leaveStory(); stopSort(); G.newRun(Math.max(1, Math.min(G.S.depth, +d || 1))); save(); go('run'); }, resume() { go('run'); },
@@ -321,13 +368,20 @@ const ACT = {
   next() { G.proceed(); const r = G.S.run; if (r.phase === 'over') r.won ? fx.sfx.win() : fx.sfx.lose(); save(); render(); top(); },
   take(m) { G.take(m); fx.sfx.tap(); save(); render(); top(); }, enter(i) { G.enter(+i); fx.sfx.tap(); save(); render(); top(); },
   rest(k) { G.rest(k); save(); render(); top(); }, ev(i) { G.eventPick(+i); save(); render(); top(); }, onward() { G.nextFloor(); save(); render(); top(); },
-  card(id) { const it = D.byId[id]; dlg.innerHTML = `${cardHtml(it)}<p class="acts">${view === 'map' || view === 'review' || (view === 'quiz' && Z.phase === 'done') ? (G.learned(id) ? btn('cp:' + id, '練這個觀念', 'main') + btn('one:' + id, '重新聽一次', 'ghost') : btn('one:' + id, '從頭學這個', 'main')) : ''}${btn('close', '關閉', 'ghost')}</p>`; dlg.showModal(); },
+  card(id) { const it = D.byId[id]; dlg.innerHTML = `${cardHtml(it)}<p class="acts">${view === 'map' || view === 'review' || view === 'paper' || (view === 'quiz' && Z.phase === 'done') ? (G.learned(id) ? btn('cp:' + id, '練這個觀念', 'main') + btn('one:' + id, '重新聽一次', 'ghost') : btn('one:' + id, '從頭學這個', 'main')) : ''}${btn('close', '關閉', 'ghost')}</p>`; dlg.showModal(); },
   close() { dlg.close(); }, cp(id) { dlg.close(); quiz(D.byId[id].n, G.conceptItems(id), view); },
   prac(t) { quiz(topic(t).n, G.topicItems(t), view); }, due() { quiz('錯題複習', G.shuffle(G.due()).slice(0, 10), 'review'); }, drill(id) { quiz('考前急救室', [id], 'review'); },
   qnext() { if (Z.i + 1 < Z.ids.length) { Z.i++; ask(); } else { Z.phase = 'done'; if (Z.daily) G.S.daily = { d: G.dayKey(), score: Z.score }; fx.sfx.win(); save(); } render(); scrollTo(0, 0); },
   exam(s, full) { examDone = null; G.newExam(s, full === '1'); save(); render(); scrollTo(0, 0); },
   xa(o) { const x = G.S.exam; x.qs[x.i].a = +o; armed = ''; save(); render(); }, xgo(i) { G.S.exam.i = +i; armed = ''; save(); render(); }, xflag() { const x = G.S.exam; x.qs[x.i].flag = !x.qs[x.i].flag; save(); render(); },
   xend() { if (armed !== 'xend') { armed = 'xend'; return render(); } armed = ''; finishExam(); }, xback() { examDone = null; render(); },
+  popen(id) { pv = { id, st: 'intro' }; armed = ''; render(); scrollTo(0, 0); }, plist() { pv = { id: '', st: 'list' }; armed = ''; render(); scrollTo(0, 0); },
+  pgo() { pv.st = 'sheet'; render(); scrollTo(0, 0); }, plast() { pv.st = 'done'; render(); scrollTo(0, 0); },
+  pstart(timed) { if (G.S.pp[pv.id]?.a && armed !== 'pstart') { armed = 'pstart'; return render(); } armed = ''; G.openPaper(pv.id, timed === '1'); fx.sfx.tap(); save(); ACT.pgo(); },
+  pa(i, c) { G.fillPaper(pv.id, +i, c); armed = ''; fx.sfx.tap(); save(); const y = scrollY; render(); scrollTo(0, y); $(`[data-a="pa:${i}:${c}"]`)?.focus({ preventScroll: true }); },
+  ppg(j) { G.S.pp[pv.id].i = +j * 10; armed = ''; save(); render(); scrollTo(0, 0); },
+  pend() { if (armed !== 'pend') { armed = 'pend'; const y = scrollY; render(); return scrollTo(0, y); } armed = ''; G.gradePaper(pv.id); pv.st = 'done'; G.S.pp[pv.id].score >= D.module.exam.pass ? fx.sfx.win() : fx.sfx.lose(); save(); render(); scrollTo(0, 0); },
+  pfix() { quiz('補考古題的弱點', weakIds(pv.id), 'paper'); },
   async export(_, __, b) { const t = $('#code'); t.value = btoa(unescape(encodeURIComponent(JSON.stringify(G.S)))); t.select(); try { await navigator.clipboard.writeText(t.value); b.textContent = '已複製'; } catch { b.textContent = '請手動複製上面的文字'; } },
   import(_, __, b) { const v = $('#code').value.trim(); let ok = false; try { ok = G.adopt(JSON.parse(decodeURIComponent(escape(atob(v))))); } catch { } if (!ok) { b.textContent = '進度碼不完整，請重新複製'; return; } if (cloud) cloud.later = null; save(); go('home'); },
 };
@@ -343,18 +397,19 @@ dlg.addEventListener('close', () => { dlg.innerHTML = ''; });
 document.addEventListener('toggle', e => { if (e.target.open && e.target.matches?.('.howto')) mountToys(e.target); }, true);
 document.addEventListener('keydown', e => {
   if (dlg.open || e.ctrlKey || e.metaKey || e.altKey || /TEXTAREA|INPUT/.test(e.target.tagName)) return;
+  if (view === 'paper' && pv.st === 'sheet' && /^[a-d1-4]$/i.test(e.key)) { const x = G.S.pp[pv.id], i = x.i; G.fillPaper(pv.id, i, /\d/.test(e.key) ? ABC[e.key - 1] : e.key.toUpperCase(), false); x.i = Math.min(x.a.length - 1, i + 1); armed = ''; fx.sfx.tap(); save(); return render(); }
   if (sortS && /^Arrow(Left|Right)$/.test(e.key)) { e.preventDefault(); return side(e.key === 'ArrowLeft' ? 'L' : 'R'); }
   const sel = /^[1-5]$/.test(e.key) ? `.opts li:nth-child(${e.key}) button,.hand li:nth-child(${e.key}) button,.draft li:nth-child(${e.key}) button` : 'qwe'.includes(e.key) ? `[data-a="temp:${'qwe'.indexOf(e.key)}"]` : e.key === 'Enter' && !e.target.closest('button,a,summary') ? '#panel .main,.quiz .main' : '';
   const b = sel && $(sel); if (b && !b.disabled) { e.preventDefault(); b.click(); }
 });
 let sx = null; document.addEventListener('pointerdown', e => sx = e.target.closest('.sort') && !e.target.closest('button') ? e.clientX : null); document.addEventListener('pointerup', e => { if (sx !== null && sortS && Math.abs(e.clientX - sx) > 50) side(e.clientX < sx ? 'L' : 'R'); sx = null; });
-setInterval(() => { const x = G.S.exam; if (!x) return; if (!left(x)) { finishExam(); if (view !== 'exam') go('exam'); return; } const c = $('#clock'); if (c && view === 'exam') c.textContent = mmss(left(x)); }, 1000);
+setInterval(() => { const p = view === 'paper' && pv.st === 'sheet' && G.S.pp[pv.id]; if (p?.end && $('#clock')) $('#clock').textContent = pclock(p); const x = G.S.exam; if (!x) return; if (!left(x)) { finishExam(); if (view !== 'exam') go('exam'); return; } const c = $('#clock'); if (c && view === 'exam') c.textContent = mmss(left(x)); }, 1000);
 addEventListener('hashchange', () => { const v = location.hash.slice(1); if (VIEWS[v] && v !== view && !['run', 'quiz', 'lesson', 'hello'].includes(v)) go(v); });
 
 (async () => {
   try {
-    const base = 'data/aiap-basic/', [m, c, q, d, l] = await Promise.all(['module', 'concepts', 'questions', 'drills', 'lessons'].map(f => fetch(base + f + '.json').then(r => { if (!r.ok) throw Error(f); return r.json(); })));
-    G.initData(m, c, q, d, l); try { G.adopt(JSON.parse(localStorage.getItem(KEY))); } catch { }
+    const base = 'data/aiap-basic/', [m, c, q, d, l, p] = await Promise.all(['module', 'concepts', 'questions', 'drills', 'lessons', 'papers'].map(f => fetch(base + f + '.json').then(r => { if (!r.ok) throw Error(f); return r.json(); })));
+    G.initData(m, c, q, d, l, p); try { G.adopt(JSON.parse(localStorage.getItem(KEY))); } catch { }
     fx.setMute(!G.S.sound); const v = location.hash.slice(1); if (VIEWS[v] && !['run', 'quiz', 'lesson', 'hello'].includes(v)) view = v; render(); connect();
   } catch (e) { console.error(e); app.innerHTML = '<p class="boot">題庫沒有載入成功，請重新整理頁面。</p>'; }
 })();

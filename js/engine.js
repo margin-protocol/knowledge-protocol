@@ -1,7 +1,9 @@
 // 遊戲規則與存檔。這個檔案不碰畫面，換一套 data/ 就能換一張證照。
-export const D = { concepts: [], byId: {}, topics: [], items: {}, pool: [], sorts: [], module: null, chapters: [], lessons: {} };
+export const D = { concepts: [], byId: {}, topics: [], items: {}, pool: [], sorts: [], module: null, chapters: [], lessons: {}, papers: [], soon: {}, tips: {}, freq: {} };
 
-export function initData(module, concepts, questions, drills, les) {
+export function initData(module, concepts, questions, drills, les, past) {
+  D.papers = past.papers; D.soon = past.soon; D.tips = past.tips; D.checked = past.checked;
+  D.papers.forEach(p => p.k.forEach(x => { const k = x.split('|')[0]; D.freq[k] = (D.freq[k] || 0) + 1; })); // 每個觀念在歷次考卷出現幾題
   D.chapters = les.chapters; D.lessons = les.lessons;
   D.module = module; D.topics = module.topics; D.concepts = concepts;
   concepts.forEach(c => D.byId[c.id] = c);
@@ -84,7 +86,7 @@ export const EVENTS = [
 ];
 
 /* ---------- 存檔 ---------- */
-export const fresh = () => ({ v: 1, ts: 0, xp: 0, n: 0, ok: 0, streak: 0, last: '', days: {}, c: {}, e: {}, fixed: 0, cal: [[0, 0], [0, 0], [0, 0]], hist: [], ach: {}, runs: 0, wins: 0, depth: 1, foes: {}, daily: null, exams: [], exam: null, run: null, park: null, l: {}, ch: {}, les: null, free: false, sound: true, bad: 0, hot: 0, tut: 0, dv: 0, lv: 0, goal: '', q: {}, bank: { t: 'all', d: 0, n: 10, f: 'all' } });
+export const fresh = () => ({ v: 1, ts: 0, xp: 0, n: 0, ok: 0, streak: 0, last: '', days: {}, c: {}, e: {}, fixed: 0, cal: [[0, 0], [0, 0], [0, 0]], hist: [], ach: {}, runs: 0, wins: 0, depth: 1, foes: {}, daily: null, exams: [], exam: null, run: null, park: null, l: {}, ch: {}, les: null, free: false, sound: true, bad: 0, hot: 0, tut: 0, dv: 0, lv: 0, goal: '', q: {}, pp: {}, bank: { t: 'all', d: 0, n: 10, f: 'all' } });
 export let S = fresh();
 const num = (v, d = 0) => Number.isFinite(+v) ? +v : d;
 export function adopt(o) {
@@ -100,6 +102,10 @@ export function adopt(o) {
   s.goal = ['learn', 'quiz'].includes(s.goal) ? s.goal : ''; s.lv = clamp(s.lv, 0, 2);
   s.q = Object.fromEntries(Object.entries(s.q || {}).filter(([k]) => D.items[k]).map(([k, v]) => [k, v ? 1 : 0]));
   const bk = s.bank || {}; s.bank = { t: ['all', ...D.module.subjects.map(x => x.id), ...D.topics.map(x => x.id)].includes(bk.t) ? bk.t : 'all', d: clamp(num(bk.d), 0, 2), n: [10, 20, 50].includes(bk.n) ? bk.n : 10, f: ['all', 'new', 'wrong'].includes(bk.f) ? bk.f : 'all' };
+  s.pp = Object.fromEntries(Object.entries(s.pp || {}).filter(([k]) => paper(k)).map(([k, v]) => {
+    const n = paper(k).key.length, a = y => { y = String(y || '').replace(/[^A-D-]/g, ''); return y.length === n ? y : ''; };
+    return [k, { a: a(v.a), end: num(v.end), i: clamp(num(v.i), 0, n - 1), last: a(v.last), score: num(v.score), best: num(v.best), n: num(v.n), d: String(v.d || '').slice(0, 10), over: !!v.over }];
+  }));
   s.hist = (Array.isArray(s.hist) ? s.hist : []).slice(-300);
   s.exams = (Array.isArray(s.exams) ? s.exams : []).slice(-30).map(x => ({ s: x.s === 'L12' ? 'L12' : 'L11', score: num(x.score), full: !!x.full, d: String(x.d).slice(0, 10) }));
   if (s.run && (!s.run.phase || (s.run.q && !D.items[s.run.q.id]))) s.run = null;
@@ -153,7 +159,7 @@ export const streakNow = () => S.last === dayKey() || S.last === addDays(-1) ? S
 export const ACH = {
   first: ['初次接觸', '完成第一題'], halluc: ['幻覺獵人', '精通「AI 幻覺」'], alchemy: ['資料鍊金師', '資料處理主題掌握八成'],
   fix50: ['錯誤即養分', '訂正 50 道錯題'], week: ['不間斷研究', '連續學習 7 天'], exam90: ['鑑定征服者', '完整模擬考雙科都達 90 分'],
-  story: ['你現在是老師了', '學完主線全部章節'],
+  story: ['你現在是老師了', '學完主線全部章節'], paper: ['真槍實彈', '寫完一份官方考卷'], paper70: ['站上及格線', '官方考卷拿到 70 分'],
   boss: ['收容完成', '第一次走到底並擊敗首領'], deep3: ['深海壓力', '通過深度 3'], flawless: ['零損失函數', '一場戰鬥毫髮無傷'],
   clutch: ['局部最小值', '以 5 點以下的生命擊敗首領'], hot5: ['過熱運轉', '選「很確定」連續答對 5 題'], codex: ['全域最佳解', '點亮全部知識節點'],
   night: ['深夜研究員', '凌晨三點還在刷題', 1], noconv: ['模型尚未收斂', '連錯五題', 1], over3: ['過度擬合', '同一題錯三次', 1],
@@ -178,21 +184,24 @@ function touchDay() {
   const today = dayKey(); S.days[today] = (S.days[today] || 0) + 1;
   if (S.last !== today) { S.streak = S.last === addDays(-1) ? S.streak + 1 : 1; S.last = today; }
 }
-// 任何模式答完一題都走這裡
-export function record(item, ok, temp = null, xp = 10) {
-  S.n++; if (ok) S.ok++;
-  touchDay(); const today = dayKey(); S.q[item.id] = ok ? 1 : 0;
-  for (const k of new Set([item.k, item.k2 || item.k])) {
+// 題數、觀念等級、近期正確率、經驗，題庫和考古題共用
+function tally(ks, t, ok, xp) {
+  S.n++; if (ok) S.ok++; touchDay();
+  for (const k of new Set(ks)) {
     const c = S.c[k] || (S.c[k] = { m: 0, r: 0, w: 0 });
     if (ok) { c.r++; c.m = Math.min(3, c.m + 1); } else { c.w++; c.m = Math.max(0, c.m - 1); }
   }
+  if (t) S.hist.push([t, ok ? 1 : 0]); if (S.hist.length > 300) S.hist.shift();
+  S.xp += ok ? xp : 2;
+}
+// 題庫裡的題目，任何模式答完一題都走這裡
+export function record(item, ok, temp = null, xp = 10) {
+  tally([item.k, item.k2 || item.k], item.t, ok, xp); const today = dayKey(); S.q[item.id] = ok ? 1 : 0;
   const e = S.e[item.id];
   if (!ok) { S.e[item.id] = { b: 0, w: (e?.w || 0) + 1, due: today }; if (S.e[item.id].w >= 3) award('over3'); }
   else if (e && e.due <= today) { S.fixed++; if (e.b >= 3) delete S.e[item.id]; else { e.b++; e.due = addDays([0, 1, 3, 7][e.b]); } }
   if (temp !== null) { S.cal[temp][ok ? 0 : 1]++; if (temp === 2) S.hot = ok ? S.hot + 1 : 0; }
-  S.hist.push([item.t, ok ? 1 : 0]); if (S.hist.length > 300) S.hist.shift();
   S.bad = ok ? 0 : S.bad + 1;
-  S.xp += ok ? xp : 2;
   award('first'); if (S.hot >= 5) award('hot5'); if (S.bad >= 5) award('noconv'); if (S.fixed >= 50) award('fix50'); if (S.streak >= 7) award('week');
   if (mastery('hallucination') === 3) award('halluc'); if (topicMastery('L112') >= .8) award('alchemy');
   if (D.concepts.every(c => mastery(c.id) > 0)) award('codex'); if (new Date().getHours() === 3) award('night');
@@ -397,4 +406,28 @@ export function gradeExam() {
   S.exams.push({ s: x.s, score, full: x.full, d: dayKey() });
   if (['L11', 'L12'].every(s => S.exams.some(e => e.s === s && e.full && e.score >= 90))) award('exam90');
   const out = { ...x, score, ok, done: true }; S.exam = null; return out;
+}
+
+/* ---------- 官方考古題：題目留在官方網站，這裡只收答案 ---------- */
+export const paper = id => D.papers.find(p => p.id === id);
+export const aim = (p, i) => { const [k, t] = p.k[i].split('|'); return { k: D.byId[k] ? k : '', n: t || D.byId[k]?.n || D.soon[k], tip: D.tips[t] }; };
+const hits = (p, i, a) => a === p.key[i] || a === p.alt?.[i + 1]?.[0];
+export function openPaper(id, timed) {
+  const n = paper(id).key.length, x = S.pp[id] || (S.pp[id] = { last: '', score: 0, best: 0, n: 0, d: '', over: false });
+  Object.assign(x, { a: '-'.repeat(n), i: 0, end: timed ? Date.now() + D.module.exam.minutes * 6e4 : 0 });
+}
+export function fillPaper(id, i, ch, toggle = true) { const x = S.pp[id]; x.i = i; x.a = x.a.slice(0, i) + (toggle && x.a[i] === ch ? '-' : ch) + x.a.slice(i + 1); }
+export function gradePaper(id) {
+  const p = paper(id), x = S.pp[id]; let ok = 0;
+  // 沒填的只影響分數，不算進學習紀錄
+  [...x.a].forEach((a, i) => { const y = hits(p, i, a), c = D.byId[p.k[i].split('|')[0]]; if (y) ok++; if (a !== '-') tally(c ? [c.id] : [], c?.t, y, 6); });
+  x.score = Math.round(ok / x.a.length * 100);
+  Object.assign(x, { best: Math.max(x.best, x.score), n: x.n + 1, d: dayKey(), over: !!x.end && Date.now() > x.end, last: x.a, a: '', end: 0 });
+  award('paper'); if (x.score >= D.module.exam.pass) award('paper70');
+}
+// 錯的題目，以及錯最多題的觀念
+export function paperReport(id) {
+  const p = paper(id), wrong = [...S.pp[id].last].map((a, i) => ({ i, a, key: p.key[i], ...aim(p, i) })).filter(q => !hits(p, q.i, q.a)), by = {};
+  wrong.forEach(q => { if (q.k) (by[q.k] = by[q.k] || []).push(q.i + 1); });
+  return { wrong, blank: wrong.filter(q => q.a === '-').length, weak: Object.entries(by).sort((a, b) => b[1].length - a[1].length || (D.freq[b[0]] || 0) - (D.freq[a[0]] || 0)) };
 }
