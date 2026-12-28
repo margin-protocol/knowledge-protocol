@@ -38,8 +38,10 @@ function temps(T, sub, lock = -1) {
 }
 const PAST = () => new Set(D.papers.map(p => p.r)).size;
 const zero = t => `<p class="zero"><b>零</b><span>${t}</span></p>`;
-const howHtml = k => { const h = D.lessons[k].h; return h ? `<details class="howto"><summary>好奇它具體怎麼做？${h.toy ? '（可以動手玩）' : ''}</summary><h4>${esc(h.t)}</h4><ol class="how">${h.s.map((x, i) => `<li><b>${i + 1}</b><span>${esc(x)}</span></li>`).join('')}</ol>${h.toy ? `<div class="toy" data-toy="${h.toy}"></div>` : ''}<p class="dim">這段是給好奇的人看的，不用背。</p></details>` : ''; };
-const termHtml = k => { const t = D.lessons[k].k; return t ? `<details class="howto"><summary>考卷還會出現這些詞</summary><dl>${t.map(([n, x]) => `<dt>${esc(n)}</dt><dd>${esc(x)}</dd>`).join('')}</dl></details>` : ''; };
+// 課程和知識卡的展開區塊：記住玩家上次是打開還是收起來。d 考卷說法、k 考卷用詞、h 做法
+const fold = o => `<details class="howto" data-o="${o}"${G.S.op?.[o] ? ' open' : ''}>`;
+const howHtml = k => { const h = D.lessons[k].h; return h ? `${fold('h')}<summary>好奇它具體怎麼做？${h.toy ? '（可以動手玩）' : ''}</summary><h4>${esc(h.t)}</h4><ol class="how">${h.s.map((x, i) => `<li><b>${i + 1}</b><span>${esc(x)}</span></li>`).join('')}</ol>${h.toy ? `<div class="toy" data-toy="${h.toy}"></div>` : ''}<p class="dim">這段是給好奇的人看的，不用背。</p></details>` : ''; };
+const termHtml = k => { const t = D.lessons[k].k; return t ? `${fold('k')}<summary>考卷還會出現這些詞</summary><dl>${t.map(([n, x]) => `<dt>${esc(n)}</dt><dd>${esc(x)}</dd>`).join('')}</dl></details>` : ''; };
 const cardHtml = c => `<h3>${esc(c.n)}</h3><p class="en">${esc(c.en)}</p>${D.freq[c.id] ? `<p class="dim">最近 ${PAST()} 次官方考卷，一共考了 ${D.freq[c.id]} 題</p>` : ''}${pic(c.id)}<p class="plain">${esc(D.lessons[c.id].p)}</p><dl><dt>考卷上會這樣講</dt><dd>${esc(c.d)}</dd><dt>生活案例</dt><dd>${esc(c.x)}</dd><dt>容易搞混</dt><dd>${esc(c.w)}</dd></dl>${termHtml(c.id)}${howHtml(c.id)}`;
 
 // 情境題把故事和「在問什麼」分開排
@@ -122,7 +124,7 @@ const VIEWS = {
     $('#panel').innerHTML = ({
       open: () => `<p class="story">${esc(C.open)}</p>${btn('lnext', '開始', 'main')}`,
       ask: () => `<p class="story">${esc(T.s)}</p><p class="dim">憑直覺猜就好，猜錯不扣分。</p><ol class="opts">${L.ord.map((o, i) => `<li><button data-a="guess:${o}"><b>${ABC[i]}</b><span>${esc(T.a[o][0])}</span></button></li>`).join('')}</ol>`,
-      told: () => `<p class="picked">你說：${esc(T.a[L.pick][0])}</p><p class="story">${esc(T.a[L.pick][1])}</p><div class="reveal"><p class="dim">這件事有名字，叫做</p><h1>${esc(c.n)}</h1><p class="en">${esc(c.en)}</p></div>${pic(c.id)}<p class="plain">${esc(T.p)}</p>${T.m ? `<dl><dt>順便記住</dt><dd>${esc(T.m)}</dd></dl>` : ''}<div><details class="howto"><summary>同一件事，考卷上會這樣講</summary><p class="dim">考卷的句子比較硬，意思和上面一樣。看過、認得就好，不用背。</p><p>${esc(c.d)}</p></details>${termHtml(c.id)}${howHtml(c.id)}</div><p class="acts">${btn('lnext', !C ? '學會了' : L.i + 1 < C.c.length ? '下一個' : '換我教零', 'main')}</p>`,
+      told: () => `<p class="picked">你說：${esc(T.a[L.pick][0])}</p><p class="story">${esc(T.a[L.pick][1])}</p><div class="reveal"><p class="dim">這件事有名字，叫做</p><h1>${esc(c.n)}</h1><p class="en">${esc(c.en)}</p></div>${pic(c.id)}<p class="plain">${esc(T.p)}</p>${T.m ? `<dl><dt>順便記住</dt><dd>${esc(T.m)}</dd></dl>` : ''}<div>${fold('d')}<summary>同一件事，考卷上會這樣講</summary><p class="dim">考卷的句子比較硬，意思和上面一樣。看過、認得就好，不用背。</p><p>${esc(c.d)}</p></details>${termHtml(c.id)}${howHtml(c.id)}</div><p class="acts">${btn('lnext', !C ? '學會了' : L.i + 1 < C.c.length ? '下一個' : '換我教零', 'main')}</p>`,
       recall: () => `<h2 class="step">換你教零</h2><p class="story">零拿著一張紙條問你：「${esc(c.x)}」這是在說哪一個？</p><ol class="opts">${L.opts.map((o, i) => `<li><button data-a="teach:${o}"><b>${ABC[i]}</b><span>${esc(D.byId[o].n)}</span></button></li>`).join('')}</ol>`,
       recalled: () => `<div class="ver ${L.ok ? 'ok' : 'no'}"><b>${L.ok ? '零聽懂了' : `零歪著頭，好像不是「${esc(D.byId[L.pick].n)}」`}</b><p>${L.ok ? '' : `這是「${esc(c.n)}」。`}${esc(T.p)}</p></div>${pic(c.id)}${L.ok ? '' : '<p class="dim">等一下它會再問你一次。</p>'}<p class="acts">${btn('lnext', '繼續', 'main')}</p>`,
       ready: () => `<h2 class="step">${FOES[C.foe].n}出現了</h2><p class="story">${G.S.tut < 4 ? '你剛學會的東西，就是你的武器。它會出題，答對就打中它，把它的血扣完就贏了。不用記規則，我會在旁邊跟你說。' : '用剛學會的東西打敗它。'}</p>${G.S.tut < 4 ? '' : `<p class="tip">${FOES[C.foe].rule}</p>`}<p class="dim">這場只考教過的。</p><p class="acts">${btn('sfight:' + L.ch, '開始戰鬥', 'main')}</p>`,
@@ -400,7 +402,11 @@ document.addEventListener('click', e => {
   ACT[a]?.(p[0], p[1], b);
 });
 dlg.addEventListener('close', () => { dlg.innerHTML = ''; });
-document.addEventListener('toggle', e => { if (e.target.open && e.target.matches?.('.howto')) mountToys(e.target); }, true);
+document.addEventListener('toggle', e => {
+  const d = e.target; if (!d.matches?.('.howto')) return;
+  if (d.open) mountToys(d);
+  const o = d.dataset.o, op = G.S.op || {}; if (o && !!op[o] !== d.open) { G.S.op = { ...op, [o]: d.open }; save(); }
+}, true);
 document.addEventListener('keydown', e => {
   if (dlg.open || e.ctrlKey || e.metaKey || e.altKey || /TEXTAREA|INPUT/.test(e.target.tagName)) return;
   if (view === 'paper' && pv.st === 'sheet' && /^[a-d1-4]$/i.test(e.key)) { const x = G.S.pp[pv.id], i = x.i; G.fillPaper(pv.id, i, /\d/.test(e.key) ? ABC[e.key - 1] : e.key.toUpperCase(), false); x.i = Math.min(x.a.length - 1, i + 1); armed = ''; fx.sfx.tap(); save(); return render(); }

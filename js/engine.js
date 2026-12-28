@@ -88,7 +88,7 @@ export const EVENTS = [
 ];
 
 /* ---------- 存檔 ---------- */
-export const fresh = () => ({ v: 1, ts: 0, xp: 0, n: 0, ok: 0, streak: 0, last: '', days: {}, c: {}, e: {}, fixed: 0, cal: [[0, 0], [0, 0], [0, 0]], hist: [], ach: {}, runs: 0, wins: 0, depth: 1, foes: {}, daily: null, exams: [], exam: null, run: null, park: null, l: {}, ch: {}, les: null, free: false, sound: true, bad: 0, hot: 0, tut: 0, dv: 0, lv: 0, goal: '', q: {}, pp: {}, bank: { t: 'all', d: 0, n: 10, f: 'all' } });
+export const fresh = () => ({ v: 1, ts: 0, xp: 0, n: 0, ok: 0, streak: 0, last: '', days: {}, c: {}, e: {}, fixed: 0, cal: [[0, 0], [0, 0], [0, 0]], hist: [], ach: {}, runs: 0, wins: 0, depth: 1, foes: {}, daily: null, exams: [], exam: null, run: null, park: null, l: {}, ch: {}, les: null, free: false, sound: true, bad: 0, hot: 0, tut: 0, dv: 0, lv: 0, goal: '', q: {}, pp: {}, op: {}, bank: { t: 'all', d: 0, n: 10, f: 'all' } });
 export let S = fresh();
 const num = (v, d = 0) => Number.isFinite(+v) ? +v : d;
 export function adopt(o) {
