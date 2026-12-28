@@ -175,7 +175,7 @@ const VIEWS = {
     <h2 class="sub">成就</h2><ul class="ach">${Object.entries(ACH).map(([k, [n, d, h]]) => `<li class="${S.ach[k] ? 'got' : ''}"><b>${h && !S.ach[k] ? '？？？' : n}</b><span>${h && !S.ach[k] ? '隱藏成就' : d}</span></li>`).join('')}</ul>
     <h2 class="sub">收容紀錄</h2><ul class="lines flat">${Object.entries(FOES).map(([k, f]) => `<li><span>${S.foes[k] ? `<b>${f.n}</b>　取材自「${D.byId[f.k].n}」` : '未知異常體'}</span><i>${S.foes[k] ? `收容 ${+S.foes[k]} 次` : ''}</i></li>`).join('')}</ul>
     <h2 class="sub">官方資料</h2><p>試題版權屬主辦單位，這裡只放原始連結。</p><ul class="lines">${D.module.links.map(l => `<li><a href="${l.u}" target="_blank" rel="noopener">${l.n}</a></li>`).join('')}</ul>
-    <h2 class="sub">備份進度</h2><p>換裝置或搬家時，把進度碼複製過去貼上。</p><label for="code" class="sr">進度碼</label><textarea id="code" rows="3" placeholder="在這裡貼上進度碼"></textarea><p class="acts">${btn('export', '產生並複製進度碼', 'ghost')}${btn('import', '讀取進度碼', 'ghost')}</p></section>`;
+    <h2 class="sub">備份進度</h2><p>玩到哪裡會自動存在這個瀏覽器。換手機、換瀏覽器，或改從主畫面圖示開啟時，把進度碼複製過去貼上。</p><label for="code" class="sr">進度碼</label><textarea id="code" rows="3" placeholder="在這裡貼上進度碼"></textarea><p class="acts">${btn('export', '產生並複製進度碼', 'ghost')}${btn('import', '讀取進度碼', 'ghost')}</p></section>`;
   },
 
   quiz() {
